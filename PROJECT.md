@@ -2659,6 +2659,24 @@ Suggestion card → "Accept Merge" → speakers merged → table updates
 Suggestion card → "Reject" → card gone, skipped on next analysis run
 ```
 
+**Phase 11 status: COMPLETE**
+
+Implementation summary:
+
+- `backend/app/models/speaker.py` — `SpeakerMatchSuggestion` ORM class (suggestion_id, project_id, speaker_a_id, speaker_b_id, confidence, reason, status, created_at, updated_at)
+- `backend/app/database.py` — `CREATE TABLE IF NOT EXISTS speaker_match_suggestions` migration (idempotent)
+- `backend/app/providers/llm/base.py` — abstract `suggest_speaker_match(payload) -> dict`
+- `backend/app/prompts/suggest_speaker_match.md` — prompt comparing two speaker summaries; output: `{is_match, confidence, reason}`; defaults to not matching
+- `backend/app/providers/llm/deepseek.py` + `stub.py` — `suggest_speaker_match()` implemented; stub uses topic overlap as heuristic
+- `backend/app/services/speaker_match_suggester.py` — candidate filter logic (skips co-appearing speakers, both-user-named pairs, already-seen pairs); LLM call loop (max 15 pairs); stores suggestions with confidence ≥ 0.5
+- `backend/app/api/routes_speaker_suggestions.py` — `GET /api/speaker-suggestions`, `POST /generate` (BackgroundTask + ProcessingTask), `POST /{id}/accept` (merge + SpeakerMergeHistory record), `POST /{id}/reject`; registered in `main.py`
+- `frontend/src/types/index.ts` — `SpeakerMatchSuggestion` interface
+- `frontend/src/api/speakerSuggestions.ts` — `list()`, `generate()`, `accept()`, `reject()`
+- `frontend/src/api/speakers.ts` — `list()` gains optional `projectId` param
+- `frontend/src/pages/SpeakersPage.tsx` — project selector added; `SuggestedMergesPanel` component (collapsible, Run Analysis button, confidence badge green/amber/gray, per-card Accept confirm + Reject); `SpeakerChip` subcomponent
+- `frontend/src/pages/MediaDetailPage.tsx` — speakers `queryFn` wrapped in arrow fn to fix TanStack Query v5 type inference
+- Build verified: 354 KB JS, zero TypeScript errors
+
 **Phase 10 complete when:**
 
 ```
