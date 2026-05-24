@@ -23,3 +23,8 @@ class LLMProvider(ABC):
     def update_speaker_profile(self, payload: dict) -> dict:
         """Suggest profile note and topic updates for a speaker based on new media."""
         raise NotImplementedError
+
+    @abstractmethod
+    def suggest_speaker_match(self, payload: dict) -> dict:
+        """Compare two speaker profiles and return {is_match, confidence, reason}."""
+        raise NotImplementedError

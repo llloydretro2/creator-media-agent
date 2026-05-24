@@ -2521,6 +2521,144 @@ Goal: fill three operational gaps that cause friction in daily use — re-runnin
 - Phase 12 — Search enhancements + media favorites (FTS5, speaker/date/tag filters, is_favorite field)
 - Phase 13 — Desktop packaging (PyInstaller or Tauri evaluation, single-binary distribution)
 
+---
+
+### Phase 11 — LLM Cross-file Speaker Match Suggestions
+
+Goal: detect probable duplicate speakers across different media files and present them as merge suggestions on the Speakers page. Users can accept (triggers merge) or reject (never shown again) each suggestion. Analysis is user-triggered and backed by LLM profile comparison.
+
+---
+
+#### 11.1 Problem framing
+
+The current speaker matcher creates new global speaker records per file. After many files, the archive accumulates duplicates — the same real person recorded as "未知说话人 B" in week 1 and "未知说话人 F" in week 3. The system should detect these and let the user resolve them.
+
+Voice-embedding comparison requires GPU models. Phase 11 uses LLM profile similarity as the comparison method, which works without audio hardware and leverages the AI profiles already generated in Phase 9.
+
+---
+
+#### 11.2 New database table
+
+```sql
+CREATE TABLE IF NOT EXISTS speaker_match_suggestions (
+    suggestion_id  TEXT PRIMARY KEY,
+    project_id     TEXT,
+    speaker_a_id   TEXT,
+    speaker_b_id   TEXT,
+    confidence     REAL,
+    reason         TEXT,
+    status         TEXT DEFAULT 'pending',
+    created_at     TEXT,
+    updated_at     TEXT
+);
+```
+
+Added as `SpeakerMatchSuggestion` ORM class in `models/speaker.py`. Migration uses `CREATE TABLE IF NOT EXISTS` in `_apply_migrations()` — idempotent without try/except.
+
+---
+
+#### 11.3 Backend — LLM provider method
+
+`providers/llm/base.py` — add abstract `suggest_speaker_match(payload: dict) -> dict`
+
+`prompts/suggest_speaker_match.md` — input: two speaker summaries (name, role, stats, bio, communication_style, common_topics, notable_traits); output JSON: `{"is_match": bool, "confidence": 0.0–1.0, "reason": "one sentence"}`. Default to not matching.
+
+`providers/llm/deepseek.py` — implement with same `_chat + _parse_json + repair retry` pattern
+
+`providers/llm/stub.py` — alternates is_match=True/False based on pair index for varied test output
+
+---
+
+#### 11.4 Backend — analysis service
+
+`services/speaker_match_suggester.py` — `generate_suggestions(db, project_id, llm, max_pairs=15) -> int`
+
+Candidate filtering before LLM call:
+1. Load all speakers in project
+2. Load existing suggestion pairs (any status) → `seen_pairs: set[frozenset]`
+3. Build `media_ids_by_speaker` from `speaker_appearances`
+4. For each pair (a, b):
+   - Skip if pair already in `seen_pairs`
+   - Skip if both `user_named == 1` (already named differently by user)
+   - Skip if they share any `media_id` (they co-appear in same file → handled by split, not merge)
+5. Sort candidates: pairs where both have AI profiles first; cap at `max_pairs`
+6. For each pair: call LLM, create suggestion if `is_match=True` and `confidence >= 0.5`
+
+---
+
+#### 11.5 Backend — API routes
+
+New file `api/routes_speaker_suggestions.py`:
+
+```
+GET  /api/speaker-suggestions?project_id=   → list[SuggestionOut] (pending only)
+POST /api/speaker-suggestions/generate      → BackgroundTask, returns {task_id}
+POST /api/speaker-suggestions/{id}/accept   → merge b into a, mark accepted
+POST /api/speaker-suggestions/{id}/reject   → mark rejected
+```
+
+`SuggestionOut` includes full `SpeakerOut` for both `speaker_a` and `speaker_b`.
+
+`accept`: reuses existing merge DB operations (same as `POST /api/speakers/merge`); target = higher `appearance_count`, or the `user_named=1` speaker.
+
+`generate`: creates `ProcessingTask` with `task_type="suggest_speaker_matches"`, runs `generate_suggestions` in background.
+
+Register router in `main.py`.
+
+---
+
+#### 11.6 Frontend — types + API client
+
+`types/index.ts` — `SpeakerMatchSuggestion` interface: `{suggestion_id, speaker_a: Speaker, speaker_b: Speaker, confidence, reason, status, created_at}`
+
+`api/speakerSuggestions.ts` — new file: `list(projectId?)`, `generate(projectId)`, `accept(id)`, `reject(id)`
+
+---
+
+#### 11.7 Frontend — Suggested Merges panel on SpeakersPage
+
+Collapsible panel above the speaker table:
+- "Run Analysis" button → `generate()` mutation → invalidates tasks query
+- Per-suggestion card: two speaker chips (name, appearances, speaking time), confidence badge (green ≥0.8 / amber ≥0.65 / gray), reason text, Accept/Reject buttons
+- Accept: merge mutation → optimistic removal → invalidate speakers list
+- Reject: optimistic removal from list
+- Empty state: "No suggestions. Click 'Run Analysis' to scan for probable duplicates."
+- Panel auto-collapsed when no suggestions and no project selected
+
+---
+
+#### 11.8 Implementation order
+
+1. `models/speaker.py` — `SpeakerMatchSuggestion` ORM class
+2. `database.py` — `CREATE TABLE IF NOT EXISTS` migration
+3. `providers/llm/base.py` — abstract method
+4. `prompts/suggest_speaker_match.md`
+5. `providers/llm/stub.py` + `deepseek.py`
+6. `services/speaker_match_suggester.py`
+7. `api/routes_speaker_suggestions.py` + register in `main.py`
+8. `types/index.ts` + `api/speakerSuggestions.ts`
+9. `pages/SpeakersPage.tsx` — Suggested Merges panel
+
+---
+
+#### 11.9 Intentionally deferred
+
+- Voice-embedding similarity (requires ML models)
+- Auto-running analysis after every pipeline completion
+- Batch accept all
+- Cross-project speaker matching
+
+---
+
+**Phase 11 complete when:**
+
+```
+SpeakersPage → "Run Analysis" (project selected) → task created
+GET /api/speaker-suggestions → returns pending suggestions with full speaker data
+Suggestion card → "Accept Merge" → speakers merged → table updates
+Suggestion card → "Reject" → card gone, skipped on next analysis run
+```
+
 **Phase 10 complete when:**
 
 ```

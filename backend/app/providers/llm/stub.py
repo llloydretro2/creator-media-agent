@@ -76,3 +76,22 @@ class StubLLMProvider(LLMProvider):
             "common_topics": ["游戏战术", "搞笑时刻", "队友互动"],
             "notable_traits": "经常发出标志性的爆笑反应，善于活跃气氛。",
         }
+
+    def suggest_speaker_match(self, payload: dict) -> dict:
+        a = payload.get("speaker_a", {})
+        b = payload.get("speaker_b", {})
+        topics_a = set(a.get("common_topics", []))
+        topics_b = set(b.get("common_topics", []))
+        overlap = topics_a & topics_b
+        if len(overlap) >= 2:
+            shared = "、".join(list(overlap)[:2])
+            return {
+                "is_match": True,
+                "confidence": 0.72,
+                "reason": f"两位说话人都涉及相似话题：{shared}，且沟通风格接近。",
+            }
+        return {
+            "is_match": False,
+            "confidence": 0.28,
+            "reason": "说话人档案相似度不足，暂不建议合并。",
+        }

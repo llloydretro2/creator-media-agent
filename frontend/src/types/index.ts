@@ -42,6 +42,16 @@ export interface SplitResult {
   original_speaker: Speaker
 }
 
+export interface SpeakerMatchSuggestion {
+  suggestion_id: string
+  speaker_a: Speaker
+  speaker_b: Speaker
+  confidence: number
+  reason: string | null
+  status: string
+  created_at: string | null
+}
+
 export interface SpeakerProfile {
   bio: string
   communication_style: string

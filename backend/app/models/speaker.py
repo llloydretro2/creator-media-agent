@@ -63,3 +63,17 @@ class SpeakerMergeHistory(Base):
     created_at: Mapped[str | None] = mapped_column(String)
     created_by: Mapped[str | None] = mapped_column(String)
     note: Mapped[str | None] = mapped_column(Text)
+
+
+class SpeakerMatchSuggestion(Base):
+    __tablename__ = "speaker_match_suggestions"
+
+    suggestion_id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(String, index=True)
+    speaker_a_id: Mapped[str | None] = mapped_column(String)
+    speaker_b_id: Mapped[str | None] = mapped_column(String)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    reason: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String, default="pending")  # pending | accepted | rejected
+    created_at: Mapped[str | None] = mapped_column(String)
+    updated_at: Mapped[str | None] = mapped_column(String)

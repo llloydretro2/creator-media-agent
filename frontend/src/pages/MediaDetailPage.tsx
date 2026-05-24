@@ -187,7 +187,7 @@ export function MediaDetailPage() {
 
   const { data: speakers = [] } = useQuery({
     queryKey: ['speakers'],
-    queryFn: speakersApi.list,
+    queryFn: () => speakersApi.list(),
   })
 
   const reprocessMut = useMutation({

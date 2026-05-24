@@ -16,6 +16,7 @@ from .api.routes_tasks import router as tasks_router
 from .api.routes_settings import router as settings_router
 from .api.routes_interactions import router as interactions_router
 from .api.routes_search import router as search_router
+from .api.routes_speaker_suggestions import router as speaker_suggestions_router
 
 
 @asynccontextmanager
@@ -63,6 +64,7 @@ app.include_router(tasks_router)
 app.include_router(settings_router)
 app.include_router(interactions_router)
 app.include_router(search_router)
+app.include_router(speaker_suggestions_router)
 
 # Serve built frontend in production (frontend/dist must exist)
 _DIST = Path(__file__).parent.parent.parent / "frontend" / "dist"
