@@ -2163,6 +2163,26 @@ GET /api/projects/{id}/export → .zip with all completed files
 Search page keyword highlight working
 ```
 
+**Phase 6 status: COMPLETE**
+
+Completed implementation:
+
+- `backend/app/services/search_service.py` — LIKE-based search across 4 tables; snippet extraction with keyword context; speaker name resolved from speaker_map for transcript results; deduplicates media hits already covered by transcript results
+- `backend/app/api/routes_search.py` — `GET /api/search?q=&limit=`; returns 400 on empty query
+- `backend/app/services/export_service.py` — `export_transcript_txt/srt/json()`, `export_summary()` (Markdown), `export_project_zip()` (in-memory ZIP via `io.BytesIO + zipfile`; one subfolder per completed file)
+- `backend/app/api/routes_media.py` — `GET /api/media/{id}/export/transcript?format=txt|srt|json` and `GET /api/media/{id}/export/summary`; both return `Response` with `Content-Disposition: attachment`
+- `backend/app/api/routes_projects.py` — `GET /api/projects/{id}/export`; returns ZIP bytes
+- `backend/app/main.py` — search_router registered
+- `frontend/src/types/index.ts` — `SearchResult`, `SearchResponse`, `SearchResultType`
+- `frontend/src/api/search.ts` — `searchApi.search()` + `exportUrl.transcript/summary/projectZip` (plain URL strings for `<a download>`)
+- `frontend/src/pages/SearchPage.tsx` — 300ms debounced search bar; results grouped by category (transcript / media / speaker / interaction); keyword `<mark>` highlight with regex; click navigates to `/media/{id}?highlight={uttId}` or `?tab=interactions`
+- `frontend/src/components/Layout.tsx` — Search nav item added between Library and Speakers
+- `frontend/src/App.tsx` — `/search` route registered
+- `frontend/src/pages/MediaDetailPage.tsx` — TXT/SRT/JSON `<a download>` buttons on Transcript tab; Markdown button on Summary tab; reads `?highlight` and `?tab` URL params on mount — auto-switches tab and scrolls utterance into view with amber highlight animation
+- `frontend/src/pages/LibraryPage.tsx` — "Export ZIP" `<a download>` button shown when a project is selected
+
+Production build: 309 KB JS, 23 KB CSS, zero TypeScript errors.
+
 ---
 
 ### Phase 7 — Desktop App Preparation
