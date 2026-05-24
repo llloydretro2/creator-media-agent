@@ -1,0 +1,1971 @@
+# Stream Archive Agent — Project Specification
+
+> Working title: **Stream Archive Agent**  
+> Project type: local-first desktop/WebUI media archive tool  
+> Target users: streamers, video creators, editors, and users who manage large amounts of raw video/audio material  
+> Primary interface: local WebUI, eventually opened through a desktop application shell  
+> Core AI direction: audio-driven transcript, speaker archive, interaction extraction, and media metadata generation  
+> MVP scope: audio-first; visual/video understanding is out of scope for the first version
+
+---
+
+## 1. Project Overview
+
+Stream Archive Agent is a local-first media material management tool for streamers and content creators.
+
+The system scans user-selected local media directories, extracts audio from video/audio files, performs speech-to-text transcription, separates different speakers, matches speakers across files, and maintains a persistent global speaker archive.
+
+For every media file, the system creates:
+
+- Timestamped transcript
+- Speaker-attributed transcript
+- Media title
+- Short summary
+- Detailed summary
+- Tags
+- Speaker appearances
+- Interaction events
+- Clip-worthy score
+- Searchable metadata
+
+The goal is to help users manage raw media files by answering questions such as:
+
+- Who appeared in this media file?
+- Who spoke in this media file?
+- What did each speaker say?
+- Which speakers repeatedly appear across different files?
+- What interactions happened between speakers?
+- Which files or segments may be useful for editing?
+- What title or summary should this media file have?
+- How can old material be searched by speaker, topic, keyword, or interaction?
+
+The MVP should **not** focus on visual video understanding. The first version should focus on audio, transcript, speaker identity management, interaction extraction, and searchable metadata.
+
+---
+
+## 2. Product Positioning
+
+This project should be understood as:
+
+> A local-first, audio-driven creator media archive system.
+
+It is not merely a transcription tool.
+
+Traditional transcription tools usually process one file at a time. This project should build a persistent archive across many media files.
+
+Core difference:
+
+```text
+Ordinary transcription tool:
+  Transcribes one file.
+
+Stream Archive Agent:
+  Builds a long-term speaker-centered archive across many media files.
+```
+
+The system should help users understand:
+
+- Which speakers frequently appear
+- How speakers interact with each other
+- What topics appear in different files
+- Which moments are potentially useful for future editing
+- How raw files can be searched and organized without manually watching every video
+
+---
+
+## 3. Ideal User Experience
+
+The ideal user flow is:
+
+1. User opens the desktop-style app.
+2. A local WebUI appears.
+3. User creates or selects a project.
+4. User chooses a local media directory.
+5. User configures API keys and processing options.
+6. System scans and processes media files.
+7. User browses media summaries, transcripts, speaker profiles, and interaction events.
+8. User can rename speakers, merge duplicate speakers, search materials, and export data.
+
+The final product should feel like:
+
+```text
+Open app
+  -> choose media directory
+  -> click process
+  -> view transcript / speakers / interactions / summaries
+  -> search and manage materials
+```
+
+The user should not need to understand:
+
+- Python
+- ffmpeg
+- ASR
+- diarization
+- embeddings
+- vector search
+- prompt engineering
+- database schema
+- LLM provider implementation
+
+User-facing terminology should be simple.
+
+Use:
+
+```text
+语音转文字
+区分不同说话人
+整理人物互动
+生成素材摘要
+```
+
+Avoid exposing technical terms such as:
+
+```text
+ASR
+diarization
+embedding
+metadata extraction
+LLM JSON schema
+```
+
+unless the user opens advanced settings.
+
+---
+
+## 4. Core Product Idea
+
+The core idea is to build a **speaker-centric media archive**.
+
+The system should not only summarize individual files. It should also maintain:
+
+- A global speaker archive
+- Speaker aliases and user-defined names
+- Speaker roles, such as host, frequent teammate, guest, or unknown speaker
+- Speaker appearance history
+- Interactions between speakers
+- Transcript evidence for summaries and interactions
+- Media-level metadata for search and organization
+
+The key product value is:
+
+```text
+File-level transcript
+  +
+Speaker-level memory
+  +
+Interaction-level metadata
+  =
+Creator media archive
+```
+
+---
+
+## 5. Design Philosophy
+
+### 5.1 Local-first
+
+All media files should remain local by default.
+
+The application may call external APIs for text reasoning or transcription depending on user settings, but raw media files should not be uploaded unless the user explicitly selects a provider that requires it.
+
+Default local data includes:
+
+- SQLite database
+- Transcripts
+- Speaker profiles
+- Speaker embeddings
+- Interaction records
+- Summaries
+- Audio cache
+- Exported files
+- Project settings
+
+The app should clearly explain what is stored locally and what may be sent to external APIs.
+
+---
+
+### 5.2 WebUI-first
+
+The product should eventually feel like a desktop app, but the main interface should be a WebUI.
+
+Expected final architecture:
+
+```text
+Desktop Shell
+  -> starts local backend
+  -> opens local WebUI
+  -> user operates through browser-like interface
+```
+
+The MVP can be developed as:
+
+```text
+React WebUI + FastAPI backend + SQLite database
+```
+
+Later, a desktop wrapper such as Tauri or Electron can be added.
+
+---
+
+### 5.3 Audio-first
+
+The MVP should focus on audio, not visual understanding.
+
+Primary processing tasks:
+
+- Extract audio
+- Transcribe speech
+- Detect language
+- Separate speakers
+- Match speakers across files
+- Build global speaker profiles
+- Extract interactions from transcript
+- Generate media summaries and titles
+
+Visual understanding should be considered a future extension.
+
+---
+
+### 5.4 Human-in-the-loop
+
+Speaker recognition is probabilistic. The system must allow users to correct it.
+
+The system should suggest:
+
+```text
+Speaker_02 may match spk_0007 with confidence 0.86. Confirm merge?
+```
+
+The system should not claim that it knows real-world identities automatically.
+
+Users must be able to:
+
+- Rename speakers
+- Assign speaker roles
+- Mark the host/main streamer
+- Merge speakers
+- Split speakers if incorrectly merged
+- Add aliases
+- Add notes
+- Confirm or reject speaker matches
+
+The AI should organize and suggest. The user should remain in control of identity management.
+
+---
+
+## 6. MVP Scope
+
+### 6.1 MVP Goals
+
+The first working version should support:
+
+1. Select a local media directory.
+2. Scan supported media files.
+3. Extract audio from media files.
+4. Run ASR to generate timestamped transcript.
+5. Run speaker diarization, or use a placeholder strategy if diarization integration is not ready.
+6. Create local speaker labels per media file.
+7. Match local speakers to global speaker archive when possible.
+8. Create or update global speaker profiles.
+9. Use an LLM provider such as DeepSeek to generate:
+   - Media title
+   - Short summary
+   - Detailed summary
+   - Tags
+   - Interaction events
+   - Clip-worthy score
+10. Save all results to SQLite.
+11. Display results in WebUI.
+12. Allow users to rename and manage speakers.
+13. Allow searching by speaker, keyword, media summary, tag, and interaction.
+14. Allow exporting transcript and metadata.
+
+---
+
+### 6.2 MVP Non-goals
+
+Do not implement these in the first version unless the core pipeline is already stable:
+
+- Full visual understanding
+- Direct video frame analysis
+- Automatic video editing
+- Real-time stream processing
+- Cloud sync
+- Multi-user server mode
+- Advanced permission system
+- Full desktop installer
+- Mobile version
+- Automatic face recognition
+- Guaranteed real identity recognition
+
+---
+
+## 7. High-Level Architecture
+
+```text
+User-selected media directory
+        |
+        v
+Media Scanner
+        |
+        v
+Audio Extractor
+        |
+        v
+Language Detector / ASR
+        |
+        v
+Speaker Diarization
+        |
+        v
+Speaker Matcher
+        |
+        v
+Global Speaker Archive
+        |
+        v
+Transcript Normalizer
+        |
+        v
+LLM Metadata Agents
+  - summarizer
+  - title generator
+  - interaction extractor
+  - speaker profile updater
+        |
+        v
+SQLite Archive Database
+        |
+        v
+WebUI
+```
+
+---
+
+## 8. Main Components
+
+### 8.1 Frontend WebUI
+
+Suggested stack:
+
+- React
+- TypeScript
+- Tailwind CSS
+- shadcn/ui or similar UI component library
+- React Query or equivalent API state manager
+
+Frontend responsibilities:
+
+- Display media library
+- Display media details
+- Display transcripts
+- Display speaker archive
+- Allow speaker renaming, role assignment, merging, and notes
+- Display task progress
+- Provide search UI
+- Configure settings
+- Trigger backend jobs
+
+The frontend should not directly process media files. All media processing should happen in the backend.
+
+---
+
+### 8.2 Backend API
+
+Suggested stack:
+
+- Python
+- FastAPI
+- SQLite for MVP
+- SQLAlchemy or SQLModel
+- Pydantic models
+- Simple in-process background task system for MVP
+- Optional Celery/RQ later if needed
+
+Backend responsibilities:
+
+- Project management
+- Media scanning
+- File hashing and deduplication
+- Audio extraction
+- ASR integration
+- Speaker diarization integration
+- Speaker embedding and matching
+- LLM provider calls
+- Database writes
+- Task progress tracking
+- Search endpoint
+- Export endpoint
+
+---
+
+### 8.3 Worker / Processing Pipeline
+
+For MVP, the worker can run inside the backend process. Later it can be separated.
+
+Processing stages per media file:
+
+```text
+pending
+  -> scanned
+  -> audio_extracted
+  -> transcribed
+  -> diarized
+  -> speaker_matched
+  -> summarized
+  -> interactions_extracted
+  -> completed
+```
+
+Failure state:
+
+```text
+failed
+```
+
+Each stage should be resumable. If a file fails at summarization, the system should not redo audio extraction and transcription unless explicitly requested.
+
+---
+
+### 8.4 Local Storage
+
+Suggested local structure:
+
+```text
+StreamArchiveData/
+  projects/
+    project_001/
+      archive.db
+      transcripts/
+      audio_cache/
+      summaries/
+      exports/
+      logs/
+  global/
+    speakers.db
+    speaker_embeddings/
+    provider_config.json
+```
+
+For MVP, one project database is acceptable. However, the schema should be designed with `project_id` so multi-project support can be added later.
+
+---
+
+## 9. Suggested Repository Structure
+
+```text
+stream-archive-agent/
+  README.md
+  PROJECT.md
+
+  frontend/
+    package.json
+    src/
+      app/
+      components/
+      pages/
+      api/
+      hooks/
+      types/
+      utils/
+
+  backend/
+    pyproject.toml
+    app/
+      main.py
+      config.py
+      database.py
+
+      api/
+        routes_projects.py
+        routes_media.py
+        routes_speakers.py
+        routes_interactions.py
+        routes_tasks.py
+        routes_search.py
+        routes_settings.py
+        routes_export.py
+
+      models/
+        project.py
+        media.py
+        speaker.py
+        transcript.py
+        interaction.py
+        task.py
+        settings.py
+
+      services/
+        scanner.py
+        audio_extractor.py
+        transcriber.py
+        diarizer.py
+        speaker_matcher.py
+        llm_provider.py
+        summarizer.py
+        interaction_extractor.py
+        search_service.py
+        export_service.py
+
+      providers/
+        llm/
+          base.py
+          deepseek.py
+          openai.py
+          local_ollama.py
+        asr/
+          base.py
+          faster_whisper.py
+          openai_transcribe.py
+        diarization/
+          base.py
+          pyannote.py
+
+      prompts/
+        summarize_media.md
+        extract_interactions.md
+        update_speaker_profile.md
+        generate_titles.md
+
+      workers/
+        pipeline.py
+        task_manager.py
+
+      cli.py
+
+  data/
+    .gitkeep
+
+  docs/
+    architecture.md
+    database_schema.md
+    api_reference.md
+    user_workflow.md
+```
+
+---
+
+## 10. Data Model
+
+The database should be designed around media files, utterances, speakers, and interactions.
+
+---
+
+### 10.1 `projects`
+
+```sql
+CREATE TABLE projects (
+    project_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT,
+    root_directory TEXT,
+    created_at TEXT,
+    updated_at TEXT
+);
+```
+
+---
+
+### 10.2 `media_files`
+
+```sql
+CREATE TABLE media_files (
+    media_id TEXT PRIMARY KEY,
+    project_id TEXT,
+    file_path TEXT NOT NULL,
+    file_name TEXT,
+    file_hash TEXT,
+    audio_hash TEXT,
+    file_size INTEGER,
+    duration REAL,
+    media_type TEXT,
+    language_summary TEXT,
+    status TEXT,
+    error_message TEXT,
+    created_at TEXT,
+    processed_at TEXT,
+    updated_at TEXT
+);
+```
+
+Important behavior:
+
+- Use `file_hash` or `audio_hash` for deduplication.
+- If the same file is moved, update path instead of reprocessing.
+- If a processing stage fails, save `status` and `error_message`.
+
+---
+
+### 10.3 `speakers`
+
+Global speaker archive.
+
+```sql
+CREATE TABLE speakers (
+    speaker_id TEXT PRIMARY KEY,
+    project_id TEXT,
+    display_name TEXT,
+    role TEXT,
+    aliases TEXT,
+    voice_cluster_id TEXT,
+    languages TEXT,
+    first_seen_media_id TEXT,
+    last_seen_media_id TEXT,
+    appearance_count INTEGER DEFAULT 0,
+    total_speaking_time REAL DEFAULT 0,
+    is_host INTEGER DEFAULT 0,
+    user_named INTEGER DEFAULT 0,
+    confirmed_by_user INTEGER DEFAULT 0,
+    notes TEXT,
+    created_at TEXT,
+    updated_at TEXT
+);
+```
+
+Suggested `role` values:
+
+```text
+host
+frequent_teammate
+temporary_teammate
+guest
+random_player
+unknown
+other
+```
+
+User-facing labels can be localized as:
+
+```text
+主播本人
+常见队友
+临时队友
+嘉宾
+路人
+未知说话人
+其他
+```
+
+---
+
+### 10.4 `speaker_aliases`
+
+Optional normalized alias table.
+
+```sql
+CREATE TABLE speaker_aliases (
+    alias_id TEXT PRIMARY KEY,
+    speaker_id TEXT,
+    alias TEXT,
+    source TEXT,
+    created_at TEXT
+);
+```
+
+Alias sources:
+
+```text
+user
+asr
+ocr
+llm
+system
+```
+
+---
+
+### 10.5 `speaker_appearances`
+
+```sql
+CREATE TABLE speaker_appearances (
+    appearance_id TEXT PRIMARY KEY,
+    speaker_id TEXT,
+    media_id TEXT,
+    local_speaker_label TEXT,
+    start_time REAL,
+    end_time REAL,
+    speaking_time REAL,
+    match_confidence REAL,
+    match_method TEXT,
+    confirmed_by_user INTEGER DEFAULT 0,
+    created_at TEXT
+);
+```
+
+---
+
+### 10.6 `utterances`
+
+Every transcript line should be stored as an utterance.
+
+```sql
+CREATE TABLE utterances (
+    utterance_id TEXT PRIMARY KEY,
+    media_id TEXT,
+    speaker_id TEXT,
+    local_speaker_label TEXT,
+    start_time REAL,
+    end_time REAL,
+    language TEXT,
+    raw_text TEXT,
+    normalized_text TEXT,
+    translated_text TEXT,
+    asr_confidence REAL,
+    created_at TEXT
+);
+```
+
+Important:
+
+- Never overwrite `raw_text`.
+- `normalized_text` can be regenerated.
+- `translated_text` is optional.
+- Every summary or interaction should be traceable back to utterances.
+
+---
+
+### 10.7 `media_summaries`
+
+```sql
+CREATE TABLE media_summaries (
+    summary_id TEXT PRIMARY KEY,
+    media_id TEXT,
+    title TEXT,
+    archive_title TEXT,
+    short_summary TEXT,
+    detailed_summary TEXT,
+    tags TEXT,
+    topics TEXT,
+    clip_worthy_score REAL,
+    clip_worthy_reason TEXT,
+    generated_by TEXT,
+    created_at TEXT,
+    updated_at TEXT
+);
+```
+
+---
+
+### 10.8 `interaction_events`
+
+```sql
+CREATE TABLE interaction_events (
+    interaction_id TEXT PRIMARY KEY,
+    media_id TEXT,
+    start_time REAL,
+    end_time REAL,
+    participants TEXT,
+    interaction_type TEXT,
+    topic TEXT,
+    tone TEXT,
+    summary TEXT,
+    evidence_utterance_ids TEXT,
+    evidence_text TEXT,
+    clip_worthy_score REAL,
+    created_at TEXT
+);
+```
+
+Suggested interaction types:
+
+```text
+tactical_discussion
+teasing
+argument
+explanation
+reaction
+review
+coordination
+casual_chat
+funny_moment
+emotional_reaction
+other
+```
+
+---
+
+### 10.9 `speaker_merge_history`
+
+Track merge operations for reversibility.
+
+```sql
+CREATE TABLE speaker_merge_history (
+    merge_id TEXT PRIMARY KEY,
+    source_speaker_id TEXT,
+    target_speaker_id TEXT,
+    method TEXT,
+    confidence REAL,
+    created_at TEXT,
+    created_by TEXT,
+    note TEXT
+);
+```
+
+Merge methods:
+
+```text
+user_confirmed
+auto_suggested
+manual_admin
+```
+
+---
+
+### 10.10 `processing_tasks`
+
+```sql
+CREATE TABLE processing_tasks (
+    task_id TEXT PRIMARY KEY,
+    project_id TEXT,
+    task_type TEXT,
+    status TEXT,
+    progress REAL,
+    current_step TEXT,
+    target_id TEXT,
+    error_message TEXT,
+    created_at TEXT,
+    started_at TEXT,
+    completed_at TEXT,
+    updated_at TEXT
+);
+```
+
+---
+
+## 11. Backend API Design
+
+### 11.1 Projects
+
+```text
+GET    /api/projects
+POST   /api/projects
+GET    /api/projects/{project_id}
+PATCH  /api/projects/{project_id}
+DELETE /api/projects/{project_id}
+```
+
+---
+
+### 11.2 Media
+
+```text
+GET    /api/media
+GET    /api/media/{media_id}
+POST   /api/media/scan
+POST   /api/media/process
+POST   /api/media/{media_id}/reprocess
+GET    /api/media/{media_id}/transcript
+GET    /api/media/{media_id}/summary
+```
+
+---
+
+### 11.3 Speakers
+
+```text
+GET    /api/speakers
+GET    /api/speakers/{speaker_id}
+PATCH  /api/speakers/{speaker_id}
+POST   /api/speakers/{speaker_id}/rename
+POST   /api/speakers/{speaker_id}/set-role
+POST   /api/speakers/{speaker_id}/mark-host
+POST   /api/speakers/merge
+POST   /api/speakers/unmerge
+GET    /api/speakers/{speaker_id}/appearances
+GET    /api/speakers/{speaker_id}/interactions
+```
+
+---
+
+### 11.4 Interactions
+
+```text
+GET    /api/interactions
+GET    /api/interactions/{interaction_id}
+GET    /api/interactions/by-media/{media_id}
+GET    /api/interactions/by-speaker/{speaker_id}
+```
+
+---
+
+### 11.5 Search
+
+```text
+GET    /api/search?q=...
+```
+
+Search should return mixed result types:
+
+```text
+media
+utterance
+speaker
+interaction
+```
+
+---
+
+### 11.6 Tasks
+
+```text
+GET    /api/tasks
+GET    /api/tasks/{task_id}
+POST   /api/tasks/{task_id}/cancel
+POST   /api/tasks/{task_id}/retry
+```
+
+---
+
+### 11.7 Settings
+
+```text
+GET    /api/settings
+PATCH  /api/settings
+POST   /api/settings/test-llm-provider
+POST   /api/settings/test-asr-provider
+```
+
+---
+
+### 11.8 Export
+
+```text
+POST   /api/export/project
+POST   /api/export/media/{media_id}
+POST   /api/export/speakers
+POST   /api/export/interactions
+```
+
+---
+
+## 12. WebUI Pages
+
+### 12.1 Setup Page
+
+First-run setup should include:
+
+- Choose project name
+- Choose media directory
+- Choose data storage directory
+- Configure DeepSeek API key or another LLM provider
+- Choose ASR mode
+- Choose default language mode
+- Start initial scan
+
+User-facing terminology should avoid jargon.
+
+---
+
+### 12.2 Media Library Page
+
+Display:
+
+- File name
+- AI-generated title
+- Duration
+- Status
+- Main speakers
+- Language
+- Tags
+- Short summary
+- Last processed time
+
+Actions:
+
+- Open details
+- Reprocess
+- Export
+- Mark favorite
+- Filter by status/speaker/tag/language
+
+---
+
+### 12.3 Media Detail Page
+
+Display:
+
+- Original file path
+- AI title
+- Archive title
+- Short summary
+- Detailed summary
+- Tags
+- Clip-worthy score
+- Speaker list
+- Full transcript with timestamps
+- Interaction events
+- Evidence links
+
+Transcript features:
+
+- Filter by speaker
+- Jump to timestamp
+- Copy selected transcript
+- Export transcript as TXT/SRT/JSON
+
+---
+
+### 12.4 Speaker Archive Page
+
+This is a core page.
+
+Display:
+
+- Speaker display name
+- Speaker ID
+- Role
+- Aliases
+- Appearance count
+- Total speaking time
+- First seen
+- Last seen
+- Common co-speakers
+- Notes
+- Confirmation status
+
+Actions:
+
+- Rename speaker
+- Assign role
+- Mark as host
+- Add alias
+- Add notes
+- Merge speakers
+- Split/unmerge if possible
+- View all appearances
+- View all interactions
+
+---
+
+### 12.5 Speaker Merge Review Page
+
+Display possible duplicate speakers:
+
+```text
+spk_0012 may match spk_0007
+confidence: 0.86
+evidence:
+- similar voice embedding
+- appears in similar contexts
+- never overlaps in same media
+```
+
+User actions:
+
+- Confirm merge
+- Reject
+- Ignore
+- Rename both
+
+---
+
+### 12.6 Interaction Page
+
+Display:
+
+- Participants
+- Media file
+- Start/end time
+- Interaction type
+- Tone
+- Topic
+- Summary
+- Evidence transcript
+- Clip-worthy score
+
+Actions:
+
+- Open media detail at timestamp
+- Export interaction
+- Search similar interactions
+
+---
+
+### 12.7 Search Page
+
+Search examples:
+
+```text
+找出 Bruce 和主播互相吐槽的片段
+找出老王出现过的所有素材
+找出多人爆笑的素材
+找出所有战术沟通片段
+找出 clip-worthy score 大于 0.8 的互动
+```
+
+Results should include:
+
+- Media file
+- Timestamp
+- Speaker(s)
+- Matched transcript line or interaction summary
+- Button to open detail page
+
+---
+
+### 12.8 Task Monitor Page
+
+Display:
+
+- Running tasks
+- Completed tasks
+- Failed tasks
+- Progress
+- Current processing stage
+- Error message
+- Retry/cancel buttons
+
+---
+
+### 12.9 Settings Page
+
+Configurable items:
+
+- LLM provider
+- API key
+- ASR provider
+- Default language
+- Data path
+- Cache settings
+- Export settings
+- Cost mode
+- Advanced thresholds
+
+Cost modes:
+
+```text
+省钱模式
+标准模式
+高质量模式
+```
+
+---
+
+## 13. Processing Pipeline Details
+
+### 13.1 Scan
+
+Input:
+
+```text
+project_id
+media_directory
+```
+
+Output:
+
+- New media records
+- Skipped duplicate records
+- Updated path records for moved files
+
+Supported file extensions:
+
+```text
+.mp4
+.mov
+.mkv
+.webm
+.mp3
+.wav
+.m4a
+.flac
+.aac
+```
+
+---
+
+### 13.2 Audio Extraction
+
+Use ffmpeg or equivalent.
+
+Output audio format for processing:
+
+```text
+.wav, 16kHz mono
+```
+
+Cache audio output locally.
+
+If extraction fails, mark media status as `failed` and save error.
+
+---
+
+### 13.3 ASR
+
+ASR provider should be abstracted.
+
+Possible providers:
+
+- local faster-whisper
+- WhisperX
+- OpenAI transcription API
+- other cloud ASR
+
+ASR output must be normalized to:
+
+```json
+{
+  "start": 12.4,
+  "end": 15.8,
+  "text": "别急，我这波能打。",
+  "language": "zh",
+  "confidence": 0.91
+}
+```
+
+---
+
+### 13.4 Speaker Diarization
+
+Diarization output should identify local speaker labels:
+
+```json
+{
+  "start": 12.4,
+  "end": 15.8,
+  "local_speaker_label": "Speaker_02"
+}
+```
+
+Then align diarization segments with transcript utterances.
+
+If diarization is not available in early MVP, allow fallback:
+
+```text
+single_speaker_mode
+```
+
+The schema should still support `speaker_id`.
+
+---
+
+### 13.5 Speaker Matching
+
+For every local speaker in a media file:
+
+1. Extract speaker embedding if possible.
+2. Compare with existing speaker embeddings in project/global archive.
+3. If confidence is high, create appearance under existing speaker.
+4. If confidence is medium, create suggested merge record.
+5. If no match, create new speaker profile.
+
+Do not automatically infer real identity.
+
+---
+
+### 13.6 Transcript Normalization
+
+Keep raw transcript unchanged.
+
+Optional normalized transcript tasks:
+
+- Remove repeated filler words
+- Merge very short fragments
+- Normalize punctuation
+- Preserve original meaning and tone
+- Keep timestamps
+
+---
+
+### 13.7 Media Summary Generation
+
+LLM input:
+
+- Media metadata
+- Speaker map
+- Transcript chunks
+- Known speaker names and roles
+- Optional previous speaker profiles
+
+LLM output JSON:
+
+```json
+{
+  "title": "string",
+  "archive_title": "string",
+  "short_summary": "string",
+  "detailed_summary": "string",
+  "tags": ["string"],
+  "topics": ["string"],
+  "clip_worthy_score": 0.0,
+  "clip_worthy_reason": "string"
+}
+```
+
+---
+
+### 13.8 Interaction Extraction
+
+LLM input:
+
+- Speaker-attributed transcript
+- Known speaker names
+- Media summary if available
+
+LLM output JSON:
+
+```json
+{
+  "interactions": [
+    {
+      "start_time": 123.4,
+      "end_time": 156.2,
+      "participants": ["spk_0001", "spk_0007"],
+      "interaction_type": "teasing",
+      "topic": "队友操作失误",
+      "tone": "funny",
+      "summary": "主播调侃队友的操作失误，队友进行反驳。",
+      "evidence_utterance_ids": ["utt_001", "utt_002"],
+      "clip_worthy_score": 0.82
+    }
+  ]
+}
+```
+
+Evidence is required. Avoid unsupported interaction claims.
+
+---
+
+### 13.9 Speaker Profile Update
+
+After processing new media, update speaker profile:
+
+- Appearance count
+- Total speaking time
+- Last seen media
+- Common interaction types
+- Notes generated by LLM if useful
+
+User-defined fields must not be overwritten without confirmation.
+
+---
+
+## 14. LLM Provider Abstraction
+
+Do not hard-code DeepSeek into business logic.
+
+Create a common interface:
+
+```python
+class LLMProvider:
+    def summarize_media(self, payload: dict) -> dict:
+        raise NotImplementedError
+
+    def extract_interactions(self, payload: dict) -> dict:
+        raise NotImplementedError
+
+    def generate_titles(self, payload: dict) -> dict:
+        raise NotImplementedError
+
+    def update_speaker_profile(self, payload: dict) -> dict:
+        raise NotImplementedError
+```
+
+Initial provider:
+
+```text
+DeepSeekProvider
+```
+
+Future providers:
+
+```text
+OpenAIProvider
+ClaudeProvider
+GeminiProvider
+OllamaProvider
+```
+
+The app should support JSON output validation and retries.
+
+---
+
+## 15. ASR Provider Abstraction
+
+Create a common interface:
+
+```python
+class ASRProvider:
+    def transcribe(self, audio_path: str, language: str | None = None) -> list[dict]:
+        raise NotImplementedError
+```
+
+Initial options:
+
+```text
+Local faster-whisper
+External API provider
+```
+
+The rest of the pipeline should not depend on provider-specific output.
+
+---
+
+## 16. Privacy and Security Requirements
+
+The product should clearly communicate:
+
+- Media files are stored locally.
+- The app does not upload full media files by default.
+- External APIs may receive transcript text or summarized transcript chunks.
+- API keys are stored locally.
+- Users can delete projects and cached data.
+- Users can export or back up their archive.
+
+Security requirements:
+
+- Do not log API keys.
+- Do not commit real API keys.
+- Do not expose local backend beyond localhost by default.
+- Use local-only CORS settings during production desktop mode.
+- Store API keys in local config or OS keychain if available.
+
+---
+
+## 17. Cost Control
+
+The app should support cost modes.
+
+### 17.1 Economy Mode
+
+- Generate transcript
+- Generate short summary
+- Generate basic tags
+- Skip detailed interaction extraction unless user requests it
+
+### 17.2 Standard Mode
+
+- Generate transcript
+- Generate short and detailed summary
+- Generate tags
+- Extract main interactions
+- Update speaker profiles
+
+### 17.3 High-quality Mode
+
+- Generate detailed summaries
+- Extract more interaction events
+- Generate multiple title styles
+- Generate clip-worthy analysis
+- Generate richer speaker profile updates
+
+---
+
+## 18. Search Requirements
+
+Search should support:
+
+- Media title
+- File name
+- Transcript text
+- Speaker name
+- Speaker alias
+- Tags
+- Topics
+- Interaction summaries
+- Interaction type
+- Clip-worthy score filters
+
+Search result types:
+
+```text
+media
+utterance
+speaker
+interaction
+```
+
+A search result should be able to jump to the specific media file and timestamp whenever applicable.
+
+---
+
+## 19. Export Requirements
+
+Support export for:
+
+- Single media transcript: TXT, JSON, SRT
+- Media summary: Markdown, JSON
+- Speaker archive: JSON, CSV
+- Interaction records: JSON, CSV
+- Full project backup: ZIP
+
+Suggested backup format:
+
+```text
+project_backup.zip
+  archive.db
+  transcripts/
+  summaries/
+  speaker_profiles.json
+  interactions.json
+  config.json
+```
+
+---
+
+## 20. Error Handling
+
+The app must expect failures.
+
+Common failures:
+
+- Unsupported media file
+- ffmpeg extraction failure
+- ASR failure
+- Diarization failure
+- LLM API timeout
+- Invalid JSON from LLM
+- API key invalid
+- File moved or deleted
+- Database locked
+- User cancels task
+
+Each failure should be visible in WebUI with:
+
+- File name
+- Processing stage
+- Error message
+- Retry button
+- Skip button if appropriate
+
+---
+
+## 21. User Workflow
+
+Primary workflow:
+
+1. User records or collects media files.
+2. User opens Stream Archive Agent.
+3. User creates/selects a project.
+4. User selects a media directory.
+5. System scans for new or changed files.
+6. User starts processing.
+7. System processes files in background.
+8. User checks task progress.
+9. User reviews speaker merge suggestions.
+10. User renames important speakers.
+11. User searches materials by person, topic, or interaction.
+12. User exports transcript, summaries, or interaction records.
+
+---
+
+## 22. Implementation Plan
+
+---
+
+### Phase 1 — Backend Infrastructure Skeleton ✅ COMPLETED
+
+Goal: establish the full project structure, database schema, provider interfaces, and a working media scanner with CLI verification. No end-to-end processing in this phase — the goal is a solid, testable foundation that all future phases build on.
+
+**Completed:**
+
+- `backend/pyproject.toml` — Python package with all dependencies declared
+- `app/config.py` — pydantic-settings loading from `.env`, no hardcoded values
+- `app/database.py` — SQLAlchemy engine, session factory, `init_db()` called at startup
+- `app/models/` — all 10 database tables defined as SQLAlchemy ORM models:
+  - `projects`, `media_files`, `speakers`, `speaker_aliases`, `speaker_appearances`
+  - `speaker_merge_history`, `utterances`, `interaction_events`, `media_summaries`, `processing_tasks`
+- `app/providers/llm/base.py` — `LLMProvider` abstract interface (`summarize_media`, `extract_interactions`, `generate_titles`, `update_speaker_profile`)
+- `app/providers/asr/base.py` — `ASRProvider` abstract interface (`transcribe`)
+- `app/providers/diarization/base.py` — `DiarizationProvider` abstract interface (`diarize`)
+- `app/services/scanner.py` — directory walker, SHA256 deduplication, new/moved/skipped logic
+- `app/services/audio_extractor.py` — ffmpeg wrapper producing 16kHz mono WAV
+- `app/api/routes_health.py` — `GET /api/health`
+- `app/api/routes_projects.py` — full project CRUD
+- `app/api/routes_media.py` — list, get, scan trigger
+- `app/main.py` — FastAPI app with CORS and lifespan DB init
+- `app/cli.py` — `scan`, `list-media`, `show-media` commands
+- `.env.example`, `.gitignore`
+
+**Verified working:**
+
+```bash
+# DB initializes cleanly with all 10 tables
+python -m app.cli scan --project demo --input ./media
+python -m app.cli list-media --project demo
+python -m app.cli show-media <media_id>
+curl http://localhost:8000/api/health
+```
+
+**Intentionally deferred to Phase 2:**
+
+- Actual ASR implementation (no transcription yet)
+- Diarization (no speaker labeling yet)
+- LLM calls (no summarization yet)
+- Processing pipeline runner and task manager
+- End-to-end `process` command
+
+---
+
+### Phase 2 — Processing Pipeline and Speaker Archive
+
+Goal: make the system process a real media file end-to-end and produce queryable speaker records and transcripts.
+
+**Pipeline stages to implement:**
+
+```text
+scanned → audio_extracted → transcribed → diarized → speaker_matched → completed
+```
+
+**Components to implement:**
+
+- `workers/task_manager.py` — task creation, status/progress updates, resumability logic
+- `workers/pipeline.py` — stage orchestrator, skips completed stages, handles failure per-file
+- `providers/asr/stub.py` — test stub returning fake utterances (no GPU required)
+- `providers/asr/faster_whisper.py` — local faster-whisper implementation
+- `providers/diarization/single_speaker.py` — placeholder: labels all audio as `Speaker_00`
+- `services/transcriber.py` — calls ASR provider, writes utterances to database
+- `services/diarizer.py` — calls diarization provider, aligns segments to utterances by timestamp
+- `services/speaker_matcher.py` — creates/updates global speaker records per local label, writes speaker_appearances
+- `api/routes_speakers.py` — speaker list, detail, rename, set-role, mark-host, appearances, merge
+- `api/routes_tasks.py` — task list, detail, cancel, retry
+- `routes_media.py` updates — add `POST /api/media/process`, `POST /api/media/{id}/reprocess`, `GET /api/media/{id}/transcript`
+
+**Phase 2 complete when this works end-to-end:**
+
+```bash
+python -m app.cli scan --project demo --input ./media
+curl -X POST http://localhost:8000/api/media/process -d '{"project_id": "..."}'
+curl http://localhost:8000/api/tasks
+curl http://localhost:8000/api/speakers
+curl -X POST http://localhost:8000/api/speakers/{id}/rename -d '{"display_name": "主播本人"}'
+curl http://localhost:8000/api/media/{id}/transcript
+```
+
+---
+
+### Phase 3 — LLM Summarization and Metadata
+
+Goal: integrate LLM providers to generate titles, summaries, tags, and clip scores.
+
+Implement:
+
+- `providers/llm/stub.py` — test stub returning fake summary JSON
+- `providers/llm/deepseek.py` — DeepSeek API implementation
+- `services/summarizer.py` — calls LLM provider, validates JSON output, writes to `media_summaries`
+- JSON schema validation and retry-on-failure logic
+- Prompt files: `prompts/summarize_media.md`, `prompts/generate_titles.md`
+- Add `summarized` stage to pipeline
+- `GET /api/media/{id}/summary` endpoint
+- Cost mode support: economy / standard / high-quality
+
+---
+
+### Phase 4 — WebUI MVP
+
+Goal: make the system usable without the command line.
+
+Implement:
+
+- React + TypeScript + Tailwind CSS frontend
+- Setup page (project creation, directory selection, API key config)
+- Media library page (file list, status, short summary, speakers, tags)
+- Media detail page (transcript with timestamps, summary, speaker list)
+- Speaker archive page (rename, role, aliases, appearances)
+- Task monitor page (progress, errors, retry)
+- Settings page (provider config, cost mode, data path)
+
+---
+
+### Phase 5 — Interaction Extraction
+
+Goal: make the archive useful for content retrieval beyond search.
+
+Implement:
+
+- `services/interaction_extractor.py` — calls LLM, validates output, writes `interaction_events`
+- `prompts/extract_interactions.md`
+- Evidence utterance ID linking (every interaction must cite transcript)
+- `GET /api/interactions` and related endpoints
+- Interaction page in WebUI
+- Evidence links from interaction → transcript timestamp
+
+---
+
+### Phase 6 — Search and Export
+
+Goal: support real user workflows across the full archive.
+
+Implement:
+
+- `services/search_service.py` — full-text search across media, utterances, speakers, interactions
+- `GET /api/search?q=...` with mixed result types
+- Search UI page
+- `services/export_service.py` — transcript as TXT/SRT/JSON, summary as Markdown, full project ZIP
+- Export endpoints and UI triggers
+
+---
+
+### Phase 7 — Desktop App Preparation
+
+Goal: prepare for packaging as a local desktop app.
+
+Implement:
+
+- Localhost-only backend mode (reject non-loopback connections in production)
+- Stable app data directory (`~/Library/Application Support/StreamArchiveAgent` or equivalent)
+- Backend startup/shutdown lifecycle hooks
+- Directory picker integration via desktop shell
+- Tauri or Electron wrapper (evaluated at this stage)
+
+---
+
+## 23. Coding Agent Instructions
+
+When implementing this project, follow these rules:
+
+1. Build the backend in modular services.
+2. Do not mix UI code with media processing logic.
+3. Keep provider abstractions for LLM, ASR, and diarization.
+4. Store raw transcript separately from normalized transcript.
+5. Preserve user-defined speaker names and notes.
+6. Never overwrite user speaker edits automatically.
+7. Every AI-generated summary or interaction should be traceable to transcript evidence.
+8. Every long-running task should have status and progress.
+9. The pipeline should be resumable.
+10. The app should work locally without cloud database dependencies.
+11. Keep external API keys in local config or environment variables.
+12. Do not commit real API keys.
+13. Use JSON schema validation for LLM outputs.
+14. Keep the MVP simple before adding desktop packaging.
+15. Prefer clear API contracts and database migrations.
+16. Do not assume DeepSeek will always be the only LLM provider.
+17. Do not assume faster-whisper will always be the only ASR provider.
+18. Design speaker identity management as user-correctable.
+19. Speaker matching should produce confidence and suggestions, not absolute claims.
+20. All generated metadata should be editable or regenerable.
+
+---
+
+## 24. Initial Environment Variables
+
+Example `.env`:
+
+```env
+APP_ENV=development
+APP_DATA_DIR=./data
+DATABASE_URL=sqlite:///./data/archive.db
+
+LLM_PROVIDER=deepseek
+DEEPSEEK_API_KEY=your_api_key_here
+DEEPSEEK_MODEL=deepseek-chat
+
+ASR_PROVIDER=local_faster_whisper
+ASR_MODEL=small
+DEFAULT_LANGUAGE=auto
+
+MEDIA_ROOT=./media
+CACHE_AUDIO=true
+```
+
+---
+
+## 25. Prompt Design Requirements
+
+Prompts should ask for strict JSON output.
+
+The system should validate model output before writing to database.
+
+If JSON parsing fails:
+
+1. Retry with a repair prompt.
+2. If repair fails, mark task as failed.
+3. Store raw model output for debugging.
+4. Do not silently write malformed data.
+
+---
+
+### 25.1 Media Summary Prompt Output
+
+Required JSON keys:
+
+```json
+{
+  "title": "string",
+  "archive_title": "string",
+  "short_summary": "string",
+  "detailed_summary": "string",
+  "tags": ["string"],
+  "topics": ["string"],
+  "clip_worthy_score": 0.0,
+  "clip_worthy_reason": "string"
+}
+```
+
+Rules:
+
+- Use user-defined speaker names when available.
+- Use speaker IDs only when no display name exists.
+- Do not invent real-world identities.
+- Summaries must be based on transcript evidence.
+- If transcript quality is poor, mention uncertainty.
+
+---
+
+### 25.2 Interaction Extraction Prompt Output
+
+Required JSON keys:
+
+```json
+{
+  "interactions": [
+    {
+      "start_time": 0.0,
+      "end_time": 0.0,
+      "participants": ["speaker_id"],
+      "interaction_type": "string",
+      "topic": "string",
+      "tone": "string",
+      "summary": "string",
+      "evidence_utterance_ids": ["utterance_id"],
+      "clip_worthy_score": 0.0
+    }
+  ]
+}
+```
+
+Rules:
+
+- Every interaction must include evidence utterance IDs.
+- Do not create interaction events without transcript evidence.
+- Prefer fewer high-quality interaction events over many weak events.
+- `participants` must use known speaker IDs.
+- `interaction_type` should use the controlled vocabulary when possible.
+
+---
+
+### 25.3 Speaker Profile Update Prompt Output
+
+Required JSON keys:
+
+```json
+{
+  "speaker_id": "string",
+  "profile_note_suggestion": "string",
+  "common_topics": ["string"],
+  "common_interaction_types": ["string"],
+  "confidence": 0.0
+}
+```
+
+Rules:
+
+- Do not overwrite user-written notes automatically.
+- New profile notes should be treated as suggestions.
+- User confirmation may be required for important profile changes.
+
+---
+
+## 26. Speaker Naming and Identity Management
+
+This is a core product feature.
+
+System-generated speaker labels such as:
+
+```text
+Speaker_00
+Speaker_01
+spk_0007
+未知说话人 A
+```
+
+are not useful enough for real users.
+
+The WebUI must allow users to assign readable names:
+
+```text
+spk_0001 -> 主播本人
+spk_0007 -> Bruce
+spk_0012 -> 老王
+spk_0015 -> 常见队友A
+spk_0020 -> 路人队友
+```
+
+Speaker profile should support:
+
+```json
+{
+  "speaker_id": "spk_0007",
+  "display_name": "Bruce",
+  "role": "frequent_teammate",
+  "aliases": ["Speaker_02", "未知队友A", "NightFox"],
+  "is_host": false,
+  "user_named": true,
+  "confirmed_by_user": true,
+  "notes": "经常和主播一起打游戏，喜欢吐槽主播操作。"
+}
+```
+
+All UI pages and generated summaries should prefer `display_name` over raw speaker IDs.
+
+Good summary example:
+
+```text
+Bruce 在这段素材中多次调侃主播的操作。
+```
+
+Bad summary example:
+
+```text
+Speaker_02 在这段素材中多次调侃 Speaker_00。
+```
+
+The speaker naming system should support:
+
+- Rename speaker
+- Set speaker role
+- Mark as host
+- Add alias
+- Add notes
+- Merge duplicate speakers
+- Unmerge speakers when possible
+- View appearances
+- View interactions
+
+---
+
+## 27. Important Product Principle
+
+This project should be built as:
+
+```text
+AI-assisted media archive
+```
+
+not as:
+
+```text
+fully automatic identity recognition system
+```
+
+The AI should organize, suggest, summarize, and extract evidence-backed metadata.
+
+The user should remain in control of:
+
+- Speaker names
+- Speaker roles
+- Speaker merges
+- Important profile notes
+- Final interpretation of identities
+
+---
+
+## 28. Final MVP Success Criteria
+
+The MVP is successful if the following workflow works end-to-end:
+
+1. User selects a folder with media files.
+2. System scans files.
+3. System extracts audio.
+4. System transcribes audio.
+5. System assigns local speaker labels.
+6. System creates global speaker records.
+7. User can rename speakers.
+8. System generates summaries, tags, and titles.
+9. System extracts interaction events with transcript evidence.
+10. User can search by speaker, keyword, tag, or interaction.
+11. User can open a media detail page and view transcript plus summary.
+12. User can export transcript or project data.
+
+If this works, the core product is valid even before desktop packaging or visual analysis is added.
