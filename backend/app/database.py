@@ -5,7 +5,7 @@ import os
 
 
 def _get_engine():
-    db_url = settings.database_url
+    db_url = settings.resolved_database_url
     # Ensure data directory exists for SQLite
     if db_url.startswith("sqlite:///"):
         db_path = db_url.replace("sqlite:///", "")

@@ -1,17 +1,32 @@
-import { useQuery, useMutation } from '@tanstack/react-query'
-import { CheckCircle, XCircle, Loader } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle, XCircle, Loader, AlertTriangle, Save } from 'lucide-react'
 import { settingsApi } from '../api/settings'
+import type { SettingsUpdate } from '../types'
 
-function Row({ label, value }: { label: string; value: string | boolean }) {
+function Field({
+  label,
+  children,
+  hint,
+}: {
+  label: string
+  children: React.ReactNode
+  hint?: string
+}) {
   return (
-    <div className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
-      <span className="text-sm text-gray-600">{label}</span>
-      <span className="text-sm font-medium text-gray-900 font-mono">
-        {typeof value === 'boolean' ? (value ? 'yes' : 'no') : value}
-      </span>
+    <div className="grid grid-cols-3 items-center gap-4 py-2.5 border-b border-gray-100 last:border-0">
+      <label className="text-sm text-gray-600 col-span-1">{label}</label>
+      <div className="col-span-2">
+        {children}
+        {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
+      </div>
     </div>
   )
 }
+
+const inputCls =
+  'w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500'
+const selectCls = inputCls
 
 function TestButton({
   label,
@@ -21,13 +36,12 @@ function TestButton({
   mutFn: () => Promise<{ ok: boolean; error?: string }>
 }) {
   const mut = useMutation({ mutationFn: mutFn })
-
   return (
     <div className="flex items-center gap-3">
       <button
         onClick={() => mut.mutate()}
         disabled={mut.isPending}
-        className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+        className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-1.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
       >
         {mut.isPending && <Loader className="h-4 w-4 animate-spin" />}
         Test {label}
@@ -49,50 +63,182 @@ function TestButton({
 }
 
 export function SettingsPage() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['settings'],
-    queryFn: settingsApi.get,
+  const qc = useQueryClient()
+  const { data, isLoading } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get })
+
+  const [form, setForm] = useState<SettingsUpdate>({})
+  const [restartWarning, setRestartWarning] = useState<string[]>([])
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (data) {
+      setForm({
+        llm_provider: data.llm_provider,
+        deepseek_model: data.llm_model,
+        deepseek_base_url: data.llm_base_url,
+        asr_provider: data.asr_provider,
+        asr_model: data.asr_model,
+        asr_device: data.asr_device,
+        asr_compute_type: data.asr_compute_type,
+        default_language: data.default_language,
+        cost_mode: data.cost_mode,
+      })
+    }
+  }, [data])
+
+  const saveMut = useMutation({
+    mutationFn: () => settingsApi.patch(form),
+    onSuccess: result => {
+      qc.invalidateQueries({ queryKey: ['settings'] })
+      setRestartWarning(result.requires_restart)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 3000)
+    },
   })
 
-  if (isLoading) return <div className="p-6 text-sm text-gray-500">Loading…</div>
-  if (!data) return null
+  const set = (key: keyof SettingsUpdate) => (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => setForm(f => ({ ...f, [key]: e.target.value }))
+
+  if (isLoading || !data) return <div className="p-6 text-sm text-gray-500">Loading…</div>
 
   return (
     <div className="p-6 space-y-8 max-w-2xl">
-      <h1 className="text-xl font-semibold">Settings</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Settings</h1>
+        <div className="flex items-center gap-3">
+          {saved && (
+            <span className="flex items-center gap-1 text-sm text-green-600">
+              <CheckCircle className="h-4 w-4" /> Saved
+            </span>
+          )}
+          {saveMut.isError && (
+            <span className="text-sm text-red-600">{(saveMut.error as Error).message}</span>
+          )}
+          <button
+            onClick={() => saveMut.mutate()}
+            disabled={saveMut.isPending}
+            className="flex items-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+          >
+            {saveMut.isPending ? <Loader className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save
+          </button>
+        </div>
+      </div>
 
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">LLM Provider</h2>
-        <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-0">
-          <Row label="Provider" value={data.llm_provider} />
-          <Row label="Model" value={data.llm_model} />
-          <Row label="API Key Configured" value={data.llm_key_configured} />
-          <Row label="Cost Mode" value={data.cost_mode} />
+      {restartWarning.length > 0 && (
+        <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+          <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+          <span>
+            Restart the backend for changes to take effect:{' '}
+            <strong>{restartWarning.join(', ')}</strong>
+          </span>
+        </div>
+      )}
+
+      {/* LLM */}
+      <section className="space-y-1">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 pb-1">
+          LLM Provider
+        </h2>
+        <div className="rounded-lg border border-gray-200 bg-white px-4">
+          <Field label="Provider">
+            <select value={form.llm_provider ?? ''} onChange={set('llm_provider')} className={selectCls}>
+              <option value="deepseek">DeepSeek</option>
+              <option value="stub">Stub (testing)</option>
+            </select>
+          </Field>
+          <Field label="API Key" hint="Write-only. Leave blank to keep current value.">
+            <input
+              type="password"
+              value={form.deepseek_api_key ?? ''}
+              onChange={set('deepseek_api_key')}
+              placeholder={data.llm_key_configured ? '••••••••••••' : 'Not configured'}
+              className={inputCls}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="Model">
+            <input value={form.deepseek_model ?? ''} onChange={set('deepseek_model')} className={inputCls} />
+          </Field>
+          <Field label="Base URL">
+            <input value={form.deepseek_base_url ?? ''} onChange={set('deepseek_base_url')} className={inputCls} />
+          </Field>
+          <Field label="Cost Mode">
+            <select value={form.cost_mode ?? ''} onChange={set('cost_mode')} className={selectCls}>
+              <option value="economy">Economy — shorter summaries, fewer tokens</option>
+              <option value="standard">Standard</option>
+              <option value="high_quality">High Quality — detailed, slower, more expensive</option>
+            </select>
+          </Field>
         </div>
         <TestButton label="LLM" mutFn={settingsApi.testLlm} />
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">Speech Recognition (ASR)</h2>
-        <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-0">
-          <Row label="Provider" value={data.asr_provider} />
-          <Row label="Model" value={data.asr_model} />
-          <Row label="Device" value={data.asr_device} />
-          <Row label="Language" value={data.default_language} />
+      {/* ASR */}
+      <section className="space-y-1">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 pb-1">
+          Speech Recognition (ASR)
+        </h2>
+        <div className="rounded-lg border border-gray-200 bg-white px-4">
+          <Field label="Provider">
+            <select value={form.asr_provider ?? ''} onChange={set('asr_provider')} className={selectCls}>
+              <option value="local_faster_whisper">Local (faster-whisper)</option>
+              <option value="stub">Stub (testing)</option>
+            </select>
+          </Field>
+          <Field label="Model" hint="Restart required after changing.">
+            <select value={form.asr_model ?? ''} onChange={set('asr_model')} className={selectCls}>
+              {['tiny', 'base', 'small', 'medium', 'large-v2', 'large-v3'].map(m => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Device" hint="Restart required after changing.">
+            <select value={form.asr_device ?? ''} onChange={set('asr_device')} className={selectCls}>
+              <option value="cpu">CPU</option>
+              <option value="cuda">CUDA (NVIDIA GPU)</option>
+              <option value="mps">MPS (Apple Silicon)</option>
+            </select>
+          </Field>
+          <Field label="Compute Type" hint="Restart required after changing.">
+            <select value={form.asr_compute_type ?? ''} onChange={set('asr_compute_type')} className={selectCls}>
+              <option value="int8">int8 (fastest, CPU)</option>
+              <option value="float16">float16 (GPU recommended)</option>
+              <option value="float32">float32 (highest precision)</option>
+            </select>
+          </Field>
+          <Field label="Default Language">
+            <input
+              value={form.default_language ?? ''}
+              onChange={set('default_language')}
+              placeholder="auto"
+              className={inputCls}
+            />
+          </Field>
         </div>
         <TestButton label="ASR" mutFn={settingsApi.testAsr} />
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">System</h2>
-        <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-0">
-          <Row label="Environment" value={data.app_env} />
-          <Row label="Data Directory" value={data.app_data_dir} />
-          <Row label="Diarization" value={data.diarization_provider} />
+      {/* System (read-only) */}
+      <section className="space-y-1">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 pb-1">System</h2>
+        <div className="rounded-lg border border-gray-200 bg-white px-4 divide-y divide-gray-100">
+          {[
+            ['Environment', data.app_env],
+            ['Data Directory', data.app_data_dir],
+            ['Diarization', data.diarization_provider],
+          ].map(([label, value]) => (
+            <div key={label} className="flex justify-between py-2.5">
+              <span className="text-sm text-gray-600">{label}</span>
+              <span className="text-sm font-mono text-gray-900">{value}</span>
+            </div>
+          ))}
         </div>
-        <p className="text-xs text-gray-500">
-          Configuration is loaded from the <code className="font-mono bg-gray-100 px-1 rounded">.env</code> file.
-          Restart the backend server after making changes.
+        <p className="text-xs text-gray-400 pt-1">
+          Settings are persisted to{' '}
+          <code className="font-mono bg-gray-100 px-1 rounded">.env</code>.
+          Changes to ASR model/device require a backend restart.
         </p>
       </section>
     </div>

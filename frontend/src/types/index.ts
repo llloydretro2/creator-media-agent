@@ -134,13 +134,32 @@ export interface InteractionEvent {
 export interface AppSettings {
   llm_provider: string
   llm_model: string
+  llm_base_url: string
   asr_provider: string
   asr_model: string
   asr_device: string
+  asr_compute_type: string
   default_language: string
   diarization_provider: string
   cost_mode: string
   app_data_dir: string
   app_env: string
   llm_key_configured: boolean
+}
+
+export interface SettingsUpdate {
+  llm_provider?: string
+  deepseek_api_key?: string
+  deepseek_model?: string
+  deepseek_base_url?: string
+  asr_provider?: string
+  asr_model?: string
+  asr_device?: string
+  asr_compute_type?: string
+  default_language?: string
+  cost_mode?: string
+}
+
+export interface SettingsSaveResult extends AppSettings {
+  requires_restart: string[]
 }

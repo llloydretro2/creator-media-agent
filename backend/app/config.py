@@ -1,5 +1,18 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import sys
 from pathlib import Path
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_data_dir() -> str:
+    if sys.platform == "darwin":
+        return str(Path.home() / "Library" / "Application Support" / "StreamArchiveAgent")
+    elif sys.platform == "win32":
+        import os
+        appdata = os.environ.get("APPDATA", str(Path.home()))
+        return str(Path(appdata) / "StreamArchiveAgent")
+    else:
+        return str(Path.home() / ".local" / "share" / "StreamArchiveAgent")
 
 
 class Settings(BaseSettings):
@@ -10,8 +23,8 @@ class Settings(BaseSettings):
     )
 
     app_env: str = "development"
-    app_data_dir: str = "./data"
-    database_url: str = "sqlite:///./data/archive.db"
+    app_data_dir: str = Field(default_factory=_default_data_dir)
+    database_url: str = ""  # empty = auto-derive from app_data_dir
 
     llm_provider: str = "deepseek"
     deepseek_api_key: str = ""
@@ -38,6 +51,12 @@ class Settings(BaseSettings):
     @property
     def audio_cache_dir(self) -> Path:
         return self.data_dir / "audio_cache"
+
+    @property
+    def resolved_database_url(self) -> str:
+        if self.database_url:
+            return self.database_url
+        return f"sqlite:///{self.data_dir}/archive.db"
 
 
 settings = Settings()
