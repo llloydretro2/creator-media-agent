@@ -1731,114 +1731,333 @@ GET  /api/media/bad-id/summary → 404
 
 Goal: make the system usable without the command line. Users should be able to complete the full core workflow in the browser: create project → scan directory → process files → view transcripts and summaries → manage speakers.
 
-**Tech stack:**
+**Actual tech stack (as built):**
 
-| Layer | Choice |
-|-------|--------|
-| Framework | React 18 + TypeScript |
-| Build | Vite |
-| Styling | Tailwind CSS |
-| Components | shadcn/ui (Radix UI primitives) |
-| Data fetching | TanStack Query (React Query) |
-| Routing | React Router v6 |
-| HTTP | Native fetch (typed wrapper) |
+| Layer | Choice | Notes |
+|-------|--------|-------|
+| Framework | React 19 + TypeScript | Vite 8 scaffold |
+| Build | Vite 8 | Dev proxy: `/api` → `localhost:8000` |
+| Styling | Tailwind CSS v4 | `@tailwindcss/vite` plugin; no config file needed |
+| Components | Custom (no shadcn/ui) | shadcn/ui deferred; Tailwind utilities sufficient for MVP |
+| Data fetching | TanStack Query v5 | `staleTime: 10s`, auto-refetch intervals per page |
+| Routing | React Router v7 | `<Outlet>` layout pattern + `NavLink` |
+| HTTP | Native `fetch` | Thin typed wrapper in `api/client.ts` |
+| Icons | lucide-react | SVG icon set |
 
-**Backend additions (minimal):**
+**Backend additions:**
 
-- `api/routes_settings.py` — `GET /api/settings` (non-sensitive config), `POST /api/settings/test-llm-provider`, `POST /api/settings/test-asr-provider`
-- `PATCH /api/settings` deferred to Phase 7 (desktop config UI); `.env` is the config source for now
+- `api/routes_settings.py` — `GET /api/settings` (non-sensitive config; `llm_key_configured` is bool only), `POST /api/settings/test-llm-provider`, `POST /api/settings/test-asr-provider`
+- Registered at `/api/settings` prefix in `main.py`
 
-**Frontend structure:**
+**Frontend structure (as built):**
 
 ```
 frontend/src/
-  api/          ← typed fetch functions per resource
-  types/        ← TypeScript interfaces mirroring backend schemas
-  components/   ← Layout, StatusBadge, TranscriptView, SummaryCard, etc.
-  pages/        ← one file per page
+  types/index.ts        ← TypeScript interfaces for all backend entities
+  api/
+    client.ts           ← get/post/patch/del fetch wrappers
+    projects.ts
+    media.ts
+    speakers.ts
+    tasks.ts
+    settings.ts
+  components/
+    Layout.tsx          ← sidebar nav shell (Library / Speakers / Tasks / Settings)
+    StatusBadge.tsx     ← colour-coded status badges
+  pages/
+    LibraryPage.tsx
+    MediaDetailPage.tsx
+    SpeakersPage.tsx
+    TasksPage.tsx
+    SettingsPage.tsx
+  App.tsx               ← QueryClient + BrowserRouter + route table
+  main.tsx
+  index.css             ← @import "tailwindcss" only
 ```
 
-**Pages (6 total):**
+**Pages (5 built):**
 
-1. **Setup page** — first-run flow; create project + enter media directory + scan; auto-shown when no projects exist
-2. **Media library page** — file list with AI title, status badge, speakers, short summary; scan + process buttons; link to detail
-3. **Media detail page** — three tabs: Summary (title/summaries/tags/clip score), Transcript (timestamped lines with speaker filter), Speakers (appearances in this file)
-4. **Speaker archive page** — list with inline rename, role dropdown, mark-host button, appearance count and speaking time
-5. **Task monitor page** — live polling (2s interval when tasks are running); running / completed / failed columns; retry button on failed tasks
-6. **Settings page** — read-only display of current provider config; test-connection buttons for LLM and ASR
+1. **Media library** `/library` — project selector, directory scan bar (returns new/moved/skipped counts), filename search, file table (status badge, duration, size, reprocess button), "Process N files" button; 5 s auto-refresh
+2. **Media detail** `/media/:mediaId` — Transcript tab (timestamped, speaker-labelled lines; speaker name resolved from global archive), Summary tab (title, short/detailed summary, tags, clip score); reprocess button; error banner
+3. **Speaker archive** `/speakers` — table with inline rename modal (`user_named=1` set on save), role `<select>` (host/guest/unknown), mark-host star button
+4. **Task monitor** `/tasks` — active vs history sections, progress bar on running tasks, cancel button (pending/running), retry button (failed); 3 s auto-refresh
+5. **Settings** `/settings` — read-only provider config, test-LLM and test-ASR buttons with inline status
 
-**Implementation order:**
+**Intentionally deferred to later phases:**
 
-1. Vite + React + TypeScript scaffold
-2. Tailwind CSS + shadcn/ui setup
-3. `types/index.ts` — all TypeScript interfaces
-4. `api/` layer — typed fetch functions
-5. Backend: `routes_settings.py` + register in `main.py`
-6. `Layout.tsx` + React Router routing
-7. Media library page
-8. Media detail page
-9. Speaker archive page
-10. Task monitor page (with polling)
-11. Settings page
-12. Setup / first-run page
-
-**Intentionally deferred:**
-
+- Interactions tab on media detail (Phase 5)
+- Speaker merge UI (Phase 5)
 - Search UI (Phase 6)
 - Export UI (Phase 6)
-- Interaction events display (Phase 5)
-- Speaker merge UI (Phase 5)
 - Native filesystem picker (Phase 7)
 - `PATCH /api/settings` (Phase 7)
 - Dark mode, mobile layout
 
-**Phase 4 complete when:**
-
-```
-Open http://localhost:5173
-→ Setup page on first run → create project → scan directory
-→ Media library: file list with status badges
-→ Click "Process All" → Task monitor shows live progress
-→ Processing done → library shows AI titles and summaries
-→ Click a file → transcript + summary visible
-→ Speaker archive → inline rename + role assignment works
-→ Settings → current config shown, test-connection works
-```
-
 **Phase 4 status: COMPLETE**
-
-Completed implementation:
-
-- `backend/app/api/routes_settings.py` — GET /api/settings, POST /api/settings/test-llm-provider, POST /api/settings/test-asr-provider; registered in main.py
-- `frontend/` — Vite + React 19 + TypeScript scaffold
-- Tailwind CSS v4 via `@tailwindcss/vite` Vite plugin (no tailwind.config.js needed with v4)
-- Vite dev proxy: `/api` → `http://localhost:8000`
-- `src/types/index.ts` — TypeScript interfaces for all backend entities
-- `src/api/` — typed fetch layer: client.ts, projects.ts, media.ts, speakers.ts, tasks.ts, settings.ts
-- `src/components/Layout.tsx` — sidebar nav (Library / Speakers / Tasks / Settings) using React Router NavLink
-- `src/components/StatusBadge.tsx` — colour-coded media status badges
-- `src/pages/LibraryPage.tsx` — media list with project filter, scan bar, search, process-all button, reprocess per-file; 5-second auto-refresh
-- `src/pages/MediaDetailPage.tsx` — transcript tab (timestamped + speaker-labelled) and summary tab (title, short/detailed summary, tags, clip score)
-- `src/pages/SpeakersPage.tsx` — speaker list with inline rename modal, role dropdown, mark-host star button
-- `src/pages/TasksPage.tsx` — active and history task tables with progress bar, cancel and retry actions; 3-second auto-refresh
-- `src/pages/SettingsPage.tsx` — read-only provider config display, test-LLM and test-ASR connection buttons
 
 Production build: `npm run build` → 297 KB JS, 20 KB CSS, zero TypeScript errors.
 
 ---
 
-### Phase 5 — Interaction Extraction
+### Phase 5 — Interaction Extraction + Speaker Merge UI
 
-Goal: make the archive useful for content retrieval beyond search.
+Goal: surface the most editorially useful content from the archive — structured interaction events extracted by LLM from each transcript, displayed in the WebUI with clickable evidence links; and speaker merge so users can unify the same person's records across different media files.
 
-Implement:
+---
 
-- `services/interaction_extractor.py` — calls LLM, validates output, writes `interaction_events`
-- `prompts/extract_interactions.md`
-- Evidence utterance ID linking (every interaction must cite transcript)
-- `GET /api/interactions` and related endpoints
-- Interaction page in WebUI
-- Evidence links from interaction → transcript timestamp
+#### 5.1 Data model (already exists)
+
+`interaction_events` table is already defined in `models/interaction.py`:
+
+```
+interaction_id          PK string
+media_id                FK → media_files (indexed)
+start_time / end_time   float seconds
+participants            JSON array of speaker_ids (resolved from display names)
+interaction_type        string (enum, see below)
+topic                   string — what the exchange was about
+tone                    string — emotional register (lighthearted, heated, sincere, …)
+summary                 text — 1–2 sentence description of the exchange
+evidence_utterance_ids  JSON array of utterance_ids that support this event
+evidence_text           text — key quote(s) from the transcript
+clip_worthy_score       float 0–1
+created_at              string ISO datetime
+```
+
+Allowed `interaction_type` values (LLM must use one of these exactly):
+
+```
+question_answer | debate | agreement | disagreement |
+joke_reaction | advice | storytelling | announcement |
+callout | hype_moment
+```
+
+---
+
+#### 5.2 Backend — LLM prompt
+
+**`backend/app/prompts/extract_interactions.md`**
+
+Template variables: `{speaker_map}`, `{transcript}`, `{cost_mode_instructions}`
+
+Prompt instructs the model to:
+- Read the full timestamped, speaker-attributed transcript
+- Identify 3–10 notable interaction events (fewer if content is thin)
+- For each event: classify type, identify start/end times, name participants by display name, describe topic and tone, write a 1–2 sentence summary, quote the key evidence text, list the utterance_ids that contain the evidence, score clip worthiness
+- Return strict JSON: `{"interactions": [...]}`
+- Never fabricate timestamps or utterance IDs — only use what is present in the transcript
+- In `fast` cost mode: limit to 5 interactions; skip low-significance exchanges
+
+---
+
+#### 5.3 Backend — service
+
+**`backend/app/services/interaction_extractor.py`**
+
+```
+extract_interactions(db, media, llm) -> None
+```
+
+Steps:
+1. Load utterances ordered by `start_time`; build `[MM:SS] display_name (utterance_id): text` lines
+2. Build `speaker_map` dict from all Speaker records linked to this media
+3. Load prompt template from `prompts/extract_interactions.md`, fill variables
+4. Call `llm.extract_interactions({"system_prompt": ..., "user_prompt": ...})`
+5. Validate response with Pydantic `InteractionOutput` schema:
+   ```python
+   class InteractionItem(BaseModel):
+       interaction_type: str
+       start_time: float
+       end_time: float
+       participants: list[str]       # display names; matched to speaker_ids at write time
+       topic: str
+       tone: str
+       summary: str
+       evidence_text: str
+       evidence_utterance_ids: list[str]
+       clip_worthy_score: float = Field(ge=0.0, le=1.0)
+
+   class InteractionOutput(BaseModel):
+       interactions: list[InteractionItem]
+   ```
+6. Resolve participant display names → `speaker_id` via `speaker_aliases` or exact `display_name` match; unresolvable names stored as-is in `evidence_text`
+7. Delete existing `interaction_events` for this `media_id` (idempotent)
+8. Write new rows with `uuid4` interaction_ids
+9. Retry once with repair prompt on JSON parse failure (same pattern as summarizer)
+
+---
+
+#### 5.4 Backend — pipeline stage
+
+Add `interactions_extracted` as a new pipeline stage between `summarized` and `completed`.
+
+**Updated pipeline status sequence:**
+
+```
+scanned → audio_extracted → transcribed → diarized →
+speaker_matched → summarized → interactions_extracted → completed
+```
+
+**`pipeline.py` changes:**
+- Add stage at progress `0.96`, step `"extracting_interactions"`
+- Guard: `if media.status == "summarized":`
+- On success: `media.status = "interactions_extracted"`
+- Existing `completed` block runs after this stage
+- Resumable: re-running a `completed` file skips all stages including this one
+
+**`models/media.py` note:** status is a plain `String` column, no DB migration needed — just add the new string value to the pipeline logic and update any frontend enums.
+
+---
+
+#### 5.5 Backend — LLM provider implementations
+
+**`providers/llm/deepseek.py` — `extract_interactions()`**
+
+Same pattern as `summarize_media`:
+- `_chat(system_prompt, user_prompt)` → raw JSON string
+- `_parse_json()` + retry with repair prompt on failure
+- Return parsed dict directly (service handles Pydantic validation)
+
+**`providers/llm/stub.py` — `extract_interactions()`**
+
+Return 3 realistic fake interactions covering different types, with plausible timestamps and `evidence_utterance_ids` references to the stub utterances. Used for pipeline testing without an API key.
+
+---
+
+#### 5.6 Backend — API routes
+
+**`backend/app/api/routes_interactions.py`**
+
+```
+GET  /api/interactions?media_id={id}    → list[InteractionEvent] for one file
+GET  /api/media/{id}/interactions       → same, routed via media; 404 if media not found
+POST /api/media/{id}/extract-interactions  → on-demand extraction (outside pipeline);
+                                            creates ProcessingTask, runs in background
+```
+
+`InteractionOut` Pydantic schema: all fields from model, participants and evidence_utterance_ids deserialized from JSON strings to Python lists before returning.
+
+Register router in `main.py` at `/api`.
+
+---
+
+#### 5.7 Frontend — new types
+
+**`src/types/index.ts` additions:**
+
+```typescript
+// Add to MediaStatus union:
+| 'interactions_extracted'
+
+export interface InteractionEvent {
+  interaction_id: string
+  media_id: string | null
+  start_time: number | null
+  end_time: number | null
+  participants: string[]          // deserialized array of speaker_ids
+  interaction_type: string
+  topic: string | null
+  tone: string | null
+  summary: string | null
+  evidence_utterance_ids: string[]
+  evidence_text: string | null
+  clip_worthy_score: number | null
+  created_at: string | null
+}
+```
+
+---
+
+#### 5.8 Frontend — Interactions tab on MediaDetailPage
+
+Add a third tab "Interactions" to `/media/:mediaId`.
+
+Each interaction renders as a card:
+
+```
+┌─────────────────────────────────────────────────────┐
+│ [joke_reaction]  0:42–1:05   clip score: 8.2/10     │
+│ Topic: 失误操作的吐槽  Tone: lighthearted              │
+│ Participants: 主播 · 队友A                            │
+│                                                     │
+│ "队友A: 你这个操作是什么鬼？主播: 我也不知道怎么回事…"  │
+│                                                     │
+│ [→ 跳转到 0:42]                                      │
+└─────────────────────────────────────────────────────┘
+```
+
+- Interaction type as a colour-coded badge (same badge pattern as StatusBadge)
+- "Jump to timestamp" link: clicking sets the active tab to Transcript and scrolls the matching utterance into view (utterance elements get `id={utterance_id}`)
+- Cards sorted by `start_time`
+- Empty state: "No interactions extracted yet."
+
+**`src/api/interactions.ts`:**
+```typescript
+export const interactionsApi = {
+  list: (mediaId: string) => get<InteractionEvent[]>(`/media/${mediaId}/interactions`),
+  extract: (mediaId: string) => post(`/media/${mediaId}/extract-interactions`),
+}
+```
+
+---
+
+#### 5.9 Frontend — Speaker merge UI on SpeakersPage
+
+The backend endpoint `POST /api/speakers/:id/merge` already exists (Phase 3). Phase 5 adds the UI.
+
+Per-speaker "Merge into…" button opens a confirmation modal:
+- Dropdown lists all other speakers by `display_name`
+- Warning: "This will reassign all utterances and appearances from [source] to [target]. This cannot be undone."
+- Confirm → calls merge endpoint → invalidates speakers query
+
+`speakersApi.merge(sourceId, targetId)` already defined in `src/api/speakers.ts`.
+
+---
+
+#### 5.10 Frontend — StatusBadge update
+
+Add `interactions_extracted` entry:
+- Label: "Interactions Extracted"
+- Color class: `bg-teal-50 text-teal-700`
+
+---
+
+#### 5.11 Implementation order
+
+1. `prompts/extract_interactions.md`
+2. `services/interaction_extractor.py` + Pydantic schema
+3. `providers/llm/stub.py` — realistic fake interactions
+4. `providers/llm/deepseek.py` — real `extract_interactions()` implementation
+5. `pipeline.py` — add `interactions_extracted` stage
+6. `api/routes_interactions.py` + register in `main.py`
+7. Frontend: `types/index.ts` update
+8. Frontend: `StatusBadge.tsx` update
+9. Frontend: `api/interactions.ts`
+10. Frontend: Interactions tab on `MediaDetailPage`
+11. Frontend: Speaker merge modal on `SpeakersPage`
+12. End-to-end test with stub pipeline
+
+---
+
+#### 5.12 Intentionally deferred
+
+- Automatic cross-file speaker matching (voice-print or LLM-based) → Phase 6
+- LLM speaker profile update (`update_speaker_profile`) → Phase 6
+- Interaction search / filter → Phase 6
+- Editing or deleting individual interaction events → Phase 6
+- Interaction timeline visualization → Phase 7
+
+---
+
+**Phase 5 complete when:**
+
+```
+Process a media file → pipeline runs through interactions_extracted → completed
+GET /api/media/{id}/interactions → returns structured events with evidence
+MediaDetailPage → Interactions tab → cards with timestamps and evidence quotes
+Click "Jump to timestamp" → Transcript tab scrolls to matching utterance
+SpeakersPage → "Merge into…" → select target → confirm → speakers consolidated
+```
 
 ---
 
