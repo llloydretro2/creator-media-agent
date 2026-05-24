@@ -1598,39 +1598,53 @@ curl http://localhost:8000/api/health
 
 ---
 
-### Phase 2 — Processing Pipeline and Speaker Archive
+### Phase 2 — Processing Pipeline and Speaker Archive ✅ COMPLETED
 
 Goal: make the system process a real media file end-to-end and produce queryable speaker records and transcripts.
 
-**Pipeline stages to implement:**
+**Pipeline stages implemented:**
 
 ```text
 scanned → audio_extracted → transcribed → diarized → speaker_matched → completed
 ```
 
-**Components to implement:**
+**Completed:**
 
-- `workers/task_manager.py` — task creation, status/progress updates, resumability logic
-- `workers/pipeline.py` — stage orchestrator, skips completed stages, handles failure per-file
-- `providers/asr/stub.py` — test stub returning fake utterances (no GPU required)
-- `providers/asr/faster_whisper.py` — local faster-whisper implementation
-- `providers/diarization/single_speaker.py` — placeholder: labels all audio as `Speaker_00`
-- `services/transcriber.py` — calls ASR provider, writes utterances to database
-- `services/diarizer.py` — calls diarization provider, aligns segments to utterances by timestamp
-- `services/speaker_matcher.py` — creates/updates global speaker records per local label, writes speaker_appearances
-- `api/routes_speakers.py` — speaker list, detail, rename, set-role, mark-host, appearances, merge
-- `api/routes_tasks.py` — task list, detail, cancel, retry
-- `routes_media.py` updates — add `POST /api/media/process`, `POST /api/media/{id}/reprocess`, `GET /api/media/{id}/transcript`
+- `workers/task_manager.py` — task lifecycle: create, start, update_progress, complete, fail, reset
+- `workers/pipeline.py` — stage orchestrator; checks `media.status` to skip completed stages on retry; saves error to `media.error_message` without resetting progress
+- `providers/asr/stub.py` — fake utterances for testing without GPU or model files
+- `providers/asr/faster_whisper_provider.py` — local faster-whisper, lazy model load, int8 CPU mode (suited for Apple Silicon), VAD filter enabled
+- `providers/diarization/single_speaker.py` — placeholder; uses ffprobe to get duration, labels full audio as `Speaker_00`
+- `providers/factory.py` — `get_asr_provider()` / `get_diarization_provider()` switched by env var; pipeline has no provider-specific knowledge
+- `services/transcriber.py` — calls ASR provider, writes utterances; `raw_text` is never overwritten after initial write
+- `services/diarizer.py` — calls diarization provider, assigns `local_speaker_label` to each utterance by maximum temporal overlap
+- `services/speaker_matcher.py` — creates one `Speaker` + `SpeakerAppearance` per local label; generates `display_name` (未知说话人 A/B/...); never overwrites `user_named=1` speakers
+- `api/routes_speakers.py` — list, get, patch, rename (sets `user_named=1`), set-role (enum validated), mark-host (clears other hosts in project), appearances, merge (migrates utterances + appearances, records to `speaker_merge_history`)
+- `api/routes_tasks.py` — list, get, cancel, retry (resets task + re-queues pipeline as BackgroundTask)
+- `api/routes_media.py` — added: `POST /api/media/process` (queues all scanned/failed), `POST /api/media/{id}/reprocess` (resets to scanned + re-queues), `GET /api/media/{id}/transcript`
+- `app/config.py` — added `asr_device`, `asr_compute_type`, `diarization_provider`
 
-**Phase 2 complete when this works end-to-end:**
+**Intentionally deferred to Phase 3:**
+
+- faster-whisper real-audio integration test (provider code written; install via `pip install faster-whisper`)
+- LLM summarization (no `media_summaries` writes yet)
+- `GET /api/media/{id}/summary` endpoint
+
+**Verified working via HTTP:**
 
 ```bash
-python -m app.cli scan --project demo --input ./media
-curl -X POST http://localhost:8000/api/media/process -d '{"project_id": "..."}'
-curl http://localhost:8000/api/tasks
-curl http://localhost:8000/api/speakers
-curl -X POST http://localhost:8000/api/speakers/{id}/rename -d '{"display_name": "主播本人"}'
-curl http://localhost:8000/api/media/{id}/transcript
+POST /api/media/scan            → new=1
+POST /api/media/process         → queued=1, task created
+GET  /api/tasks/{id}            → status=completed, progress=1.0
+GET  /api/media/{id}/transcript → 5 utterances, timestamps + Speaker_00 label
+GET  /api/speakers              → 未知说话人 A, speaking_time=25s
+POST /api/speakers/{id}/rename  → display_name=主播本人, user_named=1
+POST /api/speakers/{id}/mark-host → is_host=1, role=host
+GET  /api/speakers/{id}/appearances → 1 appearance, method=label_new
+POST /api/media/{id}/reprocess  → resets + completes again
+GET  /api/speakers/bad-id       → 404
+POST set-role with invalid value → 400 + enum list
+POST cancel on completed task   → 400 + reason
 ```
 
 ---
