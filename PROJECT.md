@@ -2362,6 +2362,91 @@ Implementation summary:
 
 ---
 
+### Phase 9 — LLM Speaker Profiles + Clip Highlights + Project Management
+
+Goal: add three distinct high-value features — AI-generated speaker profiles, a dedicated Highlights page for browsing top clip-worthy content, and project management UI (backend endpoints already existed but had no frontend).
+
+**Scope:**
+
+1. **LLM Speaker Profile generation** — implement the long-stubbed `update_speaker_profile()` method in deepseek and stub providers; new `speaker_profiler` service reads up to 150 utterances, calls LLM, saves structured JSON (bio, communication_style, common_topics) to new `ai_profile` column on speaker; `POST /api/speakers/{id}/generate-profile` endpoint; SpeakerDetailPage shows the result with a "Generate AI Profile" button
+2. **Schema migration** — `ai_profile TEXT` column added to `speakers` table; `init_db()` runs a `try/except ALTER TABLE` for existing databases (no alembic needed for single new nullable column)
+3. **Highlights page `/highlights`** — new page showing media cards with clip_score >= threshold (slider 0.3–0.9, default 0.6); backend `GET /api/media` gains `clip_score_min` param via LEFT JOIN; card layout with score badge, title, short_summary, tags, clip_worthy_reason
+4. **Project management UI** — new Projects section in SettingsPage: list all projects, inline rename, delete with cascade warning, "New Project" button; `api/projects.ts` gains `update()` and `remove()` methods
+
+**Intentionally deferred:**
+- Speaker split / unmerge
+- Voice-print cross-file speaker matching
+- Tauri / Electron packaging
+- SQLite FTS5
+
+**Backend changes:**
+
+`models/speaker.py` — add `ai_profile: Mapped[str | None]` column
+
+`database.py` — `try/except ALTER TABLE speakers ADD COLUMN ai_profile TEXT` after `create_all()`
+
+`prompts/update_speaker_profile.md` — new prompt: speaker name/role/stats + sample utterances → JSON `{bio, communication_style, common_topics, notable_traits}`
+
+`services/speaker_profiler.py` — new service: fetch utterances, format, call LLM, Pydantic-validate, write `ai_profile` JSON
+
+`providers/llm/deepseek.py` — implement `update_speaker_profile()` with same `_chat + _parse_json + repair retry` pattern
+
+`providers/llm/stub.py` — implement `update_speaker_profile()` with realistic fake data
+
+`api/routes_speakers.py` — `POST /{id}/generate-profile` returns updated `SpeakerOut`
+
+`api/routes_media.py` — `list_media()` gains `clip_score_min: float | None` param (LEFT JOIN + WHERE clause)
+
+**Frontend changes:**
+
+`types/index.ts` — `Speaker` gains `ai_profile: string | null`
+
+`api/media.ts` — `list()` gains optional `clipScoreMin` param
+
+`api/projects.ts` — `update(id, name)` + `remove(id)` methods
+
+`pages/SpeakerDetailPage.tsx` — Generate AI Profile button + loading state + profile card (bio, style, topics chips)
+
+`pages/HighlightsPage.tsx` — new page
+
+`pages/SettingsPage.tsx` — Projects section at bottom
+
+`components/Layout.tsx` — Highlights nav item (Sparkles icon, below Library)
+
+`App.tsx` — `/highlights` route
+
+**Implementation order:**
+
+1. `models/speaker.py` + `database.py` — ai_profile column + ALTER migration
+2. `prompts/update_speaker_profile.md` — prompt
+3. `services/speaker_profiler.py` — service
+4. `providers/llm/stub.py` + `deepseek.py` — implement update_speaker_profile
+5. `api/routes_speakers.py` — generate-profile endpoint
+6. `api/routes_media.py` — clip_score_min param
+7. `api/projects.ts` — update + remove
+8. `types/index.ts` + `api/media.ts` — type updates
+9. `pages/SpeakerDetailPage.tsx` — AI profile UI
+10. `pages/HighlightsPage.tsx` + `components/Layout.tsx` + `App.tsx`
+11. `pages/SettingsPage.tsx` — Projects section
+
+**Phase 9 complete when:**
+
+```
+SpeakerDetailPage → "Generate AI Profile" → loading → bio + style + topics displayed
+Re-click → regenerates → content refreshes
+GET /api/speakers/:id → ai_profile field populated
+
+Highlights page → slider 0.6 → shows media cards with clip_score >= 0.6
+Lower slider to 0.3 → more cards appear
+Empty state (no high-score files) → correct prompt shown
+
+Settings → Projects section → rename → project name updates
+Settings → Projects → delete + confirm → project disappears
+Settings → New Project → creates and appears in list
+```
+
+---
+
 ## 23. Coding Agent Instructions
 
 When implementing this project, follow these rules:

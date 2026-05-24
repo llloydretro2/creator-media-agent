@@ -35,6 +35,13 @@ export interface MediaFile {
   updated_at: string
 }
 
+export interface SpeakerProfile {
+  bio: string
+  communication_style: string
+  common_topics: string[]
+  notable_traits: string
+}
+
 export interface Speaker {
   speaker_id: string
   display_name: string
@@ -42,6 +49,7 @@ export interface Speaker {
   is_host: boolean
   user_named: boolean
   notes: string | null
+  ai_profile: string | null
   appearance_count: number
   total_speaking_time: number
   created_at: string

@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models.speaker import Speaker, SpeakerAppearance, SpeakerMergeHistory
 from ..models.transcript import Utterance
+from ..providers.factory import get_llm_provider
+from ..services.speaker_profiler import generate_speaker_profile
 
 router = APIRouter(prefix="/api/speakers", tags=["speakers"])
 
@@ -35,6 +37,7 @@ class SpeakerOut(BaseModel):
     user_named: int
     confirmed_by_user: int
     notes: str | None
+    ai_profile: str | None
     created_at: str | None
     updated_at: str | None
 
@@ -167,6 +170,20 @@ def get_appearances(speaker_id: str, db: Session = Depends(get_db)):
         .order_by(SpeakerAppearance.created_at.desc())
         .all()
     )
+
+
+@router.post("/{speaker_id}/generate-profile", response_model=SpeakerOut)
+def generate_profile(speaker_id: str, db: Session = Depends(get_db)):
+    """Generate an AI profile for the speaker using their utterance history."""
+    speaker = db.query(Speaker).filter_by(speaker_id=speaker_id).first()
+    if not speaker:
+        raise HTTPException(status_code=404, detail="Speaker not found")
+    try:
+        llm = get_llm_provider()
+        generate_speaker_profile(db, speaker, llm)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return speaker
 
 
 @router.post("/merge")

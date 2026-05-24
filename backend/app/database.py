@@ -1,5 +1,6 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from sqlalchemy.exc import OperationalError
 from .config import settings
 import os
 
@@ -36,3 +37,18 @@ def get_db():
 def init_db():
     from . import models  # noqa: F401 — import all models so Base sees them
     Base.metadata.create_all(bind=engine)
+    # Additive migrations for existing databases (safe to re-run)
+    _apply_migrations()
+
+
+def _apply_migrations():
+    migrations = [
+        "ALTER TABLE speakers ADD COLUMN ai_profile TEXT",
+    ]
+    with engine.connect() as conn:
+        for stmt in migrations:
+            try:
+                conn.execute(text(stmt))
+                conn.commit()
+            except OperationalError:
+                pass  # column already exists

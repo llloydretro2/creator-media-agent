@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Star, Pencil, Check, X } from 'lucide-react'
+import { ArrowLeft, Star, Pencil, Check, X, Sparkles, Loader } from 'lucide-react'
 import { speakersApi } from '../api/speakers'
 import { mediaApi } from '../api/media'
 import { interactionsApi } from '../api/interactions'
-import type { SpeakerRole } from '../types'
+import type { SpeakerProfile, SpeakerRole } from '../types'
 
 const ROLE_LABELS: Record<SpeakerRole, string> = {
   host: 'Host',
@@ -81,6 +81,18 @@ export function SpeakerDetailPage() {
       setNotesInput(null)
     },
   })
+
+  const profileMut = useMutation({
+    mutationFn: () => speakersApi.generateProfile(speakerId!),
+    onSuccess: (updated) => {
+      qc.setQueryData(['speaker', speakerId], updated)
+    },
+  })
+
+  const parsedProfile = (() => {
+    if (!speaker?.ai_profile) return null
+    try { return JSON.parse(speaker.ai_profile) as SpeakerProfile } catch { return null }
+  })()
 
   const mediaMap = Object.fromEntries(allMedia.map(m => [m.media_id, m.file_name]))
 
@@ -199,6 +211,52 @@ export function SpeakerDetailPage() {
           )}
         </div>
       </div>
+
+      {/* AI Profile */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">AI Profile</h2>
+          <button
+            onClick={() => profileMut.mutate()}
+            disabled={profileMut.isPending}
+            className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-700 disabled:opacity-50"
+          >
+            {profileMut.isPending
+              ? <Loader className="h-3.5 w-3.5 animate-spin" />
+              : <Sparkles className="h-3.5 w-3.5" />}
+            {parsedProfile ? 'Regenerate' : 'Generate AI Profile'}
+          </button>
+        </div>
+        {profileMut.isError && (
+          <p className="text-xs text-red-600">{(profileMut.error as Error).message}</p>
+        )}
+        {parsedProfile ? (
+          <div className="rounded-lg border border-violet-100 bg-violet-50 p-4 space-y-3">
+            {parsedProfile.bio && (
+              <p className="text-sm text-gray-800">{parsedProfile.bio}</p>
+            )}
+            {parsedProfile.communication_style && (
+              <p className="text-xs text-gray-600 italic">{parsedProfile.communication_style}</p>
+            )}
+            {parsedProfile.common_topics.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {parsedProfile.common_topics.map(t => (
+                  <span key={t} className="rounded-full bg-violet-100 text-violet-700 px-2.5 py-0.5 text-xs">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+            {parsedProfile.notable_traits && (
+              <p className="text-xs text-gray-500">{parsedProfile.notable_traits}</p>
+            )}
+          </div>
+        ) : !profileMut.isPending && (
+          <p className="text-sm text-gray-400 italic">
+            No profile yet. Click "Generate AI Profile" to analyze this speaker's utterances.
+          </p>
+        )}
+      </section>
 
       {/* Appearances */}
       <section className="space-y-3">

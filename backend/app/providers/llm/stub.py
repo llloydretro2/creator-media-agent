@@ -67,9 +67,12 @@ class StubLLMProvider(LLMProvider):
         }
 
     def generate_titles(self, payload: dict) -> dict:
-        # TODO Phase 5
         return {"titles": ["精彩排位赛直播片段"]}
 
     def update_speaker_profile(self, payload: dict) -> dict:
-        # TODO Phase 5
-        return {"profile_note_suggestion": "", "common_topics": [], "common_interaction_types": [], "confidence": 0.0}
+        return {
+            "bio": "这位说话人是直播中的常客，经常与主播展开轻松愉快的互动，偶尔参与战术讨论。",
+            "communication_style": "语气活泼，反应迅速，喜欢用调侃方式回应队友的失误。",
+            "common_topics": ["游戏战术", "搞笑时刻", "队友互动"],
+            "notable_traits": "经常发出标志性的爆笑反应，善于活跃气氛。",
+        }

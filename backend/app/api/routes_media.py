@@ -52,14 +52,20 @@ class UtteranceOut(BaseModel):
 def list_media(
     project_id: str | None = None,
     sort: str = Query("created_at_desc", pattern="^(created_at_desc|created_at_asc|duration_desc|clip_score_desc)$"),
+    clip_score_min: float | None = Query(None, ge=0.0, le=1.0),
     db: Session = Depends(get_db),
 ):
+    needs_join = sort == "clip_score_desc" or clip_score_min is not None
     q = db.query(MediaFile)
     if project_id:
         q = q.filter_by(project_id=project_id)
 
-    if sort == "clip_score_desc":
+    if needs_join:
         q = q.outerjoin(MediaSummary, MediaFile.media_id == MediaSummary.media_id)
+    if clip_score_min is not None:
+        q = q.filter(MediaSummary.clip_worthy_score >= clip_score_min)
+
+    if sort == "clip_score_desc":
         q = q.order_by(MediaSummary.clip_worthy_score.desc().nulls_last(), MediaFile.created_at.desc())
     elif sort == "duration_desc":
         q = q.order_by(MediaFile.duration_seconds.desc().nulls_last())

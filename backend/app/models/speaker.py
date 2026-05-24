@@ -21,6 +21,7 @@ class Speaker(Base):
     user_named: Mapped[int] = mapped_column(Integer, default=0)
     confirmed_by_user: Mapped[int] = mapped_column(Integer, default=0)
     notes: Mapped[str | None] = mapped_column(Text)
+    ai_profile: Mapped[str | None] = mapped_column(Text)  # JSON: {bio, communication_style, common_topics, notable_traits}
     created_at: Mapped[str | None] = mapped_column(String)
     updated_at: Mapped[str | None] = mapped_column(String)
 

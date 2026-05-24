@@ -4,10 +4,11 @@ import type { MediaFile, Utterance, MediaSummary } from '../types'
 export type MediaSort = 'created_at_desc' | 'created_at_asc' | 'duration_desc' | 'clip_score_desc'
 
 export const mediaApi = {
-  list: (projectId?: string, sort: MediaSort = 'created_at_desc') => {
+  list: (projectId?: string, sort: MediaSort = 'created_at_desc', clipScoreMin?: number) => {
     const params = new URLSearchParams()
     if (projectId) params.set('project_id', projectId)
     params.set('sort', sort)
+    if (clipScoreMin !== undefined) params.set('clip_score_min', String(clipScoreMin))
     return get<MediaFile[]>(`/media?${params}`)
   },
   get: (id: string) => get<MediaFile>(`/media/${id}`),

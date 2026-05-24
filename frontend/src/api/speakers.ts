@@ -15,4 +15,6 @@ export const speakersApi = {
     get<SpeakerAppearance[]>(`/speakers/${id}/appearances`),
   merge: (sourceId: string, targetId: string) =>
     post<{ merged: boolean }>(`/speakers/${sourceId}/merge`, { target_id: targetId }),
+  generateProfile: (id: string) =>
+    post<Speaker>(`/speakers/${id}/generate-profile`),
 }

@@ -10,6 +10,7 @@ import { TasksPage } from './pages/TasksPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SearchPage } from './pages/SearchPage'
 import { SetupPage } from './pages/SetupPage'
+import { HighlightsPage } from './pages/HighlightsPage'
 import { projectsApi } from './api/projects'
 
 const qc = new QueryClient({
@@ -43,6 +44,7 @@ export default function App() {
             <Route element={<Layout />}>
               <Route index element={<Navigate to="/library" replace />} />
               <Route path="library" element={<LibraryPage />} />
+              <Route path="highlights" element={<HighlightsPage />} />
               <Route path="search" element={<SearchPage />} />
               <Route path="media/:mediaId" element={<MediaDetailPage />} />
               <Route path="speakers" element={<SpeakersPage />} />

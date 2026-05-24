@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle, XCircle, Loader, AlertTriangle, Save } from 'lucide-react'
+import { CheckCircle, XCircle, Loader, AlertTriangle, Save, Pencil, Trash2, Plus } from 'lucide-react'
 import { settingsApi } from '../api/settings'
-import type { SettingsUpdate } from '../types'
+import { projectsApi } from '../api/projects'
+import type { Project, SettingsUpdate } from '../types'
 
 function Field({
   label,
@@ -241,6 +242,166 @@ export function SettingsPage() {
           Changes to ASR model/device require a backend restart.
         </p>
       </section>
+
+      {/* Projects */}
+      <ProjectsSection />
     </div>
+  )
+}
+
+function ProjectsSection() {
+  const qc = useQueryClient()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [newName, setNewName] = useState('')
+  const [showNew, setShowNew] = useState(false)
+
+  const { data: projects = [] } = useQuery({
+    queryKey: ['projects'],
+    queryFn: projectsApi.list,
+  })
+
+  const renameMut = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      projectsApi.update(id, { name }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      setEditingId(null)
+    },
+  })
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => projectsApi.remove(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['media'] })
+      setConfirmDeleteId(null)
+    },
+  })
+
+  const createMut = useMutation({
+    mutationFn: (name: string) => projectsApi.create({ name }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      setNewName('')
+      setShowNew(false)
+    },
+  })
+
+  return (
+    <section className="space-y-1">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 pb-1">Projects</h2>
+      <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
+        {projects.map((p: Project) => (
+          <div key={p.project_id} className="flex items-center gap-3 px-4 py-3">
+            {editingId === p.project_id ? (
+              <input
+                value={editName}
+                onChange={e => setEditName(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && editName.trim()) renameMut.mutate({ id: p.project_id, name: editName.trim() })
+                  if (e.key === 'Escape') setEditingId(null)
+                }}
+                autoFocus
+                className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+              />
+            ) : (
+              <span className="flex-1 text-sm text-gray-900">{p.name}</span>
+            )}
+            <div className="flex items-center gap-1">
+              {editingId === p.project_id ? (
+                <>
+                  <button
+                    onClick={() => editName.trim() && renameMut.mutate({ id: p.project_id, name: editName.trim() })}
+                    disabled={renameMut.isPending || !editName.trim()}
+                    className="px-2 py-1 text-xs rounded bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                  <button
+                    onClick={() => setEditingId(null)}
+                    className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : confirmDeleteId === p.project_id ? (
+                <>
+                  <span className="text-xs text-red-600 mr-1">Delete all data?</span>
+                  <button
+                    onClick={() => deleteMut.mutate(p.project_id)}
+                    disabled={deleteMut.isPending}
+                    className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => { setEditingId(p.project_id); setEditName(p.name) }}
+                    className="p-1 text-gray-400 hover:text-gray-700"
+                    title="Rename"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setConfirmDeleteId(p.project_id)}
+                    className="p-1 text-gray-400 hover:text-red-600"
+                    title="Delete project"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+        {showNew && (
+          <div className="flex items-center gap-2 px-4 py-3">
+            <input
+              value={newName}
+              onChange={e => setNewName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && newName.trim()) createMut.mutate(newName.trim())
+                if (e.key === 'Escape') { setShowNew(false); setNewName('') }
+              }}
+              placeholder="Project name…"
+              autoFocus
+              className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+            />
+            <button
+              onClick={() => newName.trim() && createMut.mutate(newName.trim())}
+              disabled={createMut.isPending || !newName.trim()}
+              className="px-2 py-1 text-xs rounded bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
+            >
+              Create
+            </button>
+            <button
+              onClick={() => { setShowNew(false); setNewName('') }}
+              className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+      </div>
+      {!showNew && (
+        <button
+          onClick={() => setShowNew(true)}
+          className="flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-700 pt-1"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          New Project
+        </button>
+      )}
+    </section>
   )
 }

@@ -89,9 +89,20 @@ class DeepSeekProvider(LLMProvider):
             return self._parse_json(raw2)
 
     def generate_titles(self, payload: dict) -> dict:
-        # TODO Phase 5
-        raise NotImplementedError("generate_titles is implemented in Phase 5")
+        raise NotImplementedError("generate_titles not yet implemented")
 
     def update_speaker_profile(self, payload: dict) -> dict:
-        # TODO Phase 5
-        raise NotImplementedError("update_speaker_profile is implemented in Phase 5")
+        system_prompt = "You are a media content analyst. Return only valid JSON."
+        user_prompt = payload.get("prompt", "")
+        raw = self._chat(system_prompt, user_prompt)
+        try:
+            return self._parse_json(raw)
+        except json.JSONDecodeError:
+            repair_prompt = (
+                f"Your previous response could not be parsed as JSON. "
+                f"Return ONLY a valid JSON object with no extra text.\n\n"
+                f"Previous response:\n{raw[:500]}\n\n"
+                f"Original request:\n{user_prompt}"
+            )
+            raw2 = self._chat(system_prompt, repair_prompt)
+            return self._parse_json(raw2)

@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Film, Users, CheckSquare, Settings, Archive, Search } from 'lucide-react'
+import { Film, Users, CheckSquare, Settings, Archive, Search, Sparkles } from 'lucide-react'
 import clsx from 'clsx'
 
 const NAV = [
   { to: '/library', icon: Film, label: 'Library' },
+  { to: '/highlights', icon: Sparkles, label: 'Highlights' },
   { to: '/search', icon: Search, label: 'Search' },
   { to: '/speakers', icon: Users, label: 'Speakers' },
   { to: '/tasks', icon: CheckSquare, label: 'Tasks' },
