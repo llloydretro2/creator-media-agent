@@ -2445,6 +2445,29 @@ Settings → Projects → delete + confirm → project disappears
 Settings → New Project → creates and appears in list
 ```
 
+**Phase 9 status: COMPLETE**
+
+Implementation summary:
+
+- `backend/app/models/speaker.py` — new `ai_profile: Mapped[str | None]` column (stores JSON: bio, communication_style, common_topics, notable_traits)
+- `backend/app/database.py` — `_apply_migrations()` runs `ALTER TABLE speakers ADD COLUMN ai_profile TEXT` with `try/except OperationalError` for idempotency on existing databases
+- `backend/app/prompts/update_speaker_profile.md` — new prompt: speaker name/role/stats + up to 150 sample utterances → JSON profile output
+- `backend/app/services/speaker_profiler.py` — new service: fetches up to 150 utterances (8k char cap), formats prompt, calls LLM, validates with `SpeakerProfileOutput` Pydantic model, writes JSON to `speaker.ai_profile`
+- `backend/app/providers/llm/deepseek.py` — `update_speaker_profile()` implemented with same `_chat + _parse_json + repair retry` pattern as other methods
+- `backend/app/providers/llm/stub.py` — `update_speaker_profile()` returns realistic fake profile data
+- `backend/app/api/routes_speakers.py` — `POST /api/speakers/{id}/generate-profile` endpoint; `SpeakerOut` gains `ai_profile` field
+- `backend/app/api/routes_media.py` — `list_media()` gains `clip_score_min: float | None` param; LEFT JOIN to `media_summaries` and WHERE filter applied when param is set
+- `frontend/src/types/index.ts` — `SpeakerProfile` interface; `Speaker` gains `ai_profile: string | null`
+- `frontend/src/api/speakers.ts` — `generateProfile(id)` method added
+- `frontend/src/api/media.ts` — `list()` gains optional `clipScoreMin` param
+- `frontend/src/api/projects.ts` — `remove(id)` method added via `del()`
+- `frontend/src/pages/SpeakerDetailPage.tsx` — AI Profile section with "Generate AI Profile" / "Regenerate" button, loading spinner, violet profile card (bio, communication_style italic, common_topics chips, notable_traits)
+- `frontend/src/pages/HighlightsPage.tsx` — new page; slider (0.3–0.9, default 0.6) controls `clip_score_min`; card layout with `ScoreBadge`, per-card lazy summary fetch, tags, clip_worthy_reason; empty state prompts
+- `frontend/src/pages/SettingsPage.tsx` — `ProjectsSection` component: inline rename (Enter/Escape), two-step delete confirm with cascade warning, New Project inline input; uses `projectsApi.update()` and `projectsApi.remove()`
+- `frontend/src/components/Layout.tsx` — Highlights nav item (Sparkles icon, between Library and Search)
+- `frontend/src/App.tsx` — `/highlights` route added inside Layout
+- Build verified: 345 KB JS, zero TypeScript errors
+
 ---
 
 ## 23. Coding Agent Instructions
