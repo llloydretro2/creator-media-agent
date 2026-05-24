@@ -2523,6 +2523,71 @@ Goal: fill three operational gaps that cause friction in daily use — re-runnin
 
 ---
 
+### Phase 12 — Search Enhancements + Media Favorites ✅ COMPLETED
+
+Goal: add media favorites, replace LIKE-based search with SQLite FTS5 for better relevance ranking, and add type/speaker filters to SearchPage.
+
+#### 12.1 Media Favorites
+
+`models/media.py` — `is_favorite: Mapped[int]` column
+
+`database.py` — `ALTER TABLE media_files ADD COLUMN is_favorite INTEGER DEFAULT 0` migration
+
+`api/routes_media.py` — `MediaUpdate` gains `is_favorite`; `GET /api/media` gains `is_favorite` filter param
+
+`types/index.ts` — `MediaFile` gains `is_favorite: number`
+
+`api/media.ts` — `list()` gains `isFavorite?`; `toggleFavorite(id, value)`
+
+`pages/LibraryPage.tsx` — heart icon per row (optimistic toggle); Favorites chip alongside status chips
+
+#### 12.2 FTS5 Search Index
+
+Migration: `CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(content, source_type UNINDEXED, source_id UNINDEXED, media_id UNINDEXED, tokenize='unicode61')`
+
+`services/search_service.py` — `rebuild_index_for_media(db, media_id)`: clears + re-inserts utterances, summary, and interactions for one file; `search()` tries FTS5 `MATCH` + `bm25()` ranking first, falls back to LIKE on error
+
+`workers/pipeline.py` — call `rebuild_index_for_media` after `completed` stage
+
+`api/routes_search.py` — `GET /api/search` gains `type` and `speaker_id` params; `POST /api/search/reindex` background task for full rebuild
+
+#### 12.3 SearchPage Filters
+
+Type chips (client-side filter): All | Transcript | Media | Speaker | Interaction — each shows count badge
+
+Speaker dropdown (backend): appears when Transcript chip selected; passes `speaker_id` to search endpoint
+
+`api/search.ts` — `search()` gains `type?` and `speakerId?` params
+
+#### 12.4 Implementation order
+
+1. `models/media.py` + `database.py` — is_favorite + FTS5 migration
+2. `api/routes_media.py` — is_favorite in MediaUpdate + GET filter
+3. `services/search_service.py` — rebuild_index_for_media + FTS5 search + speaker_id filter
+4. `workers/pipeline.py` — rebuild after completed
+5. `api/routes_search.py` — type/speaker_id params + reindex endpoint
+6. `types/index.ts` + `api/media.ts` + `api/search.ts`
+7. `pages/LibraryPage.tsx` — heart icon + Favorites chip
+8. `pages/SearchPage.tsx` — type chips + speaker dropdown
+
+#### 12.5 Intentionally deferred
+
+- Search result pagination
+- Date range filter
+- FTS5 incremental triggers (on-demand reindex sufficient)
+
+**Phase 12 complete when:**
+
+```
+LibraryPage → heart icon → toggle → persisted; Favorites chip → only favorited files
+POST /api/search/reindex → FTS5 table populated
+GET /api/search?q=队友 → results ranked by bm25, not just first-match order
+SearchPage → Transcript chip → only transcript results shown
+SearchPage → speaker dropdown → only that speaker's utterances
+```
+
+---
+
 ### Phase 11 — LLM Cross-file Speaker Match Suggestions
 
 Goal: detect probable duplicate speakers across different media files and present them as merge suggestions on the Speakers page. Users can accept (triggers merge) or reject (never shown again) each suggestion. Analysis is user-triggered and backed by LLM profile comparison.
