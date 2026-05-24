@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     llm_provider: str = "deepseek"
     deepseek_api_key: str = ""
     deepseek_model: str = "deepseek-chat"
+    deepseek_base_url: str = "https://api.deepseek.com"
 
     asr_provider: str = "local_faster_whisper"
     asr_model: str = "medium"
@@ -24,6 +25,8 @@ class Settings(BaseSettings):
     default_language: str = "auto"
 
     diarization_provider: str = "single_speaker"
+
+    cost_mode: str = "standard"  # economy | standard | high_quality
 
     media_root: str = "./media"
     cache_audio: bool = True

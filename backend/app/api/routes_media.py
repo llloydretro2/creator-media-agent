@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models.media import MediaFile
 from ..models.transcript import Utterance
+from ..models.summary import MediaSummary
 from ..services.scanner import scan_directory
 from ..workers.pipeline import run_pipeline
 from ..workers.task_manager import create_task, reset_task
@@ -125,4 +126,11 @@ def get_transcript(media_id: str, db: Session = Depends(get_db)):
     )
 
 
-# TODO Phase 3: GET /api/media/{media_id}/summary
+@router.get("/{media_id}/summary")
+def get_summary(media_id: str, db: Session = Depends(get_db)):
+    if not db.query(MediaFile).filter_by(media_id=media_id).first():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    summary = db.query(MediaSummary).filter_by(media_id=media_id).first()
+    if not summary:
+        raise HTTPException(status_code=404, detail="Summary not yet generated for this media file")
+    return summary

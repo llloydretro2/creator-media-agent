@@ -4,6 +4,9 @@ from .asr.stub import StubASRProvider
 from .asr.faster_whisper_provider import FasterWhisperProvider
 from .diarization.base import DiarizationProvider
 from .diarization.single_speaker import SingleSpeakerProvider
+from .llm.base import LLMProvider
+from .llm.stub import StubLLMProvider
+from .llm.deepseek import DeepSeekProvider
 
 
 def get_asr_provider() -> ASRProvider:
@@ -29,4 +32,16 @@ def get_diarization_provider() -> DiarizationProvider:
     raise ValueError(
         f"Unknown diarization provider: '{provider}'. "
         "Valid options: single_speaker"
+    )
+
+
+def get_llm_provider() -> LLMProvider:
+    provider = settings.llm_provider
+    if provider == "stub":
+        return StubLLMProvider()
+    if provider == "deepseek":
+        return DeepSeekProvider()
+    raise ValueError(
+        f"Unknown LLM provider: '{provider}'. "
+        "Valid options: stub, deepseek"
     )
