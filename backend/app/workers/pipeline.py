@@ -18,6 +18,7 @@ from ..services.diarizer import diarize_media
 from ..services.speaker_matcher import match_speakers
 from ..services.summarizer import summarize_media
 from ..services.interaction_extractor import extract_interactions
+from ..services.search_service import rebuild_index_for_media
 from ..providers.factory import get_asr_provider, get_diarization_provider, get_llm_provider
 from ..config import settings
 from .task_manager import start_task, update_progress, complete_task, fail_task
@@ -110,6 +111,8 @@ def _process_media(db, media: MediaFile, task_id: str) -> None:
     media.processed_at = _now()
     media.error_message = None
     db.commit()
+
+    rebuild_index_for_media(db, media.media_id)
 
 
 def run_pipeline(media_id: str, task_id: str) -> None:

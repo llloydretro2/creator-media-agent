@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { FolderOpen, Play, RefreshCw, Search, Download, Trash2 } from 'lucide-react'
+import { FolderOpen, Play, RefreshCw, Search, Download, Trash2, Heart } from 'lucide-react'
 import { mediaApi, type MediaSort } from '../api/media'
 import { projectsApi } from '../api/projects'
 import { exportUrl } from '../api/search'
@@ -28,13 +28,14 @@ const PROCESSING_STATUSES: MediaStatus[] = [
   'speaker_matched', 'summarized', 'interactions_extracted',
 ]
 
-type StatusFilter = 'all' | 'processing' | 'completed' | 'failed'
+type StatusFilter = 'all' | 'processing' | 'completed' | 'failed' | 'favorites'
 
-function statusFilterMatch(status: MediaStatus, filter: StatusFilter): boolean {
+function statusFilterMatch(m: MediaFile, filter: StatusFilter): boolean {
   if (filter === 'all') return true
-  if (filter === 'completed') return status === 'completed'
-  if (filter === 'failed') return status === 'failed'
-  if (filter === 'processing') return PROCESSING_STATUSES.includes(status)
+  if (filter === 'favorites') return m.is_favorite === 1
+  if (filter === 'completed') return m.status === 'completed'
+  if (filter === 'failed') return m.status === 'failed'
+  if (filter === 'processing') return PROCESSING_STATUSES.includes(m.status)
   return true
 }
 
@@ -109,6 +110,21 @@ export function LibraryPage() {
     },
   })
 
+  const favoriteMut = useMutation({
+    mutationFn: ({ id, value }: { id: string; value: boolean }) => mediaApi.toggleFavorite(id, value),
+    onMutate: async ({ id, value }) => {
+      await qc.cancelQueries({ queryKey: ['media'] })
+      const prev = qc.getQueryData<MediaFile[]>(['media', projectId, sort])
+      qc.setQueryData<MediaFile[]>(['media', projectId, sort], old =>
+        old?.map(m => m.media_id === id ? { ...m, is_favorite: value ? 1 : 0 } : m)
+      )
+      return { prev }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['media', projectId, sort], ctx.prev)
+    },
+  })
+
   const handleScan = async () => {
     if (!projectId || !scanDir) return
     setScanning(true)
@@ -129,11 +145,12 @@ export function LibraryPage() {
     processing: media.filter(m => PROCESSING_STATUSES.includes(m.status)).length,
     completed: media.filter(m => m.status === 'completed').length,
     failed: media.filter(m => m.status === 'failed').length,
+    favorites: media.filter(m => m.is_favorite === 1).length,
   }), [media])
 
   const filtered = useMemo(() =>
     media.filter(m =>
-      statusFilterMatch(m.status, statusFilter) &&
+      statusFilterMatch(m, statusFilter) &&
       m.file_name.toLowerCase().includes(search.toLowerCase()),
     ), [media, statusFilter, search])
 
@@ -146,6 +163,7 @@ export function LibraryPage() {
 
   const chips: { key: StatusFilter; label: string }[] = [
     { key: 'all', label: 'All' },
+    { key: 'favorites', label: 'Favorites' },
     { key: 'processing', label: 'Processing' },
     { key: 'completed', label: 'Completed' },
     { key: 'failed', label: 'Failed' },
@@ -293,22 +311,31 @@ export function LibraryPage() {
                   <td className="px-4 py-3 text-sm text-gray-600">{formatDuration(m.duration_seconds)}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{formatSize(m.file_size)}</td>
                   <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center justify-end gap-2">
                       <button
-                        onClick={() => reprocessMut.mutate(m.media_id)}
-                        disabled={reprocessMut.isPending}
-                        title="Reprocess"
-                        className="text-gray-400 hover:text-gray-700"
+                        onClick={() => favoriteMut.mutate({ id: m.media_id, value: m.is_favorite !== 1 })}
+                        title={m.is_favorite === 1 ? 'Remove from favorites' : 'Add to favorites'}
+                        className={m.is_favorite === 1 ? 'text-red-500' : 'text-gray-300 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity'}
                       >
-                        <RefreshCw className="h-4 w-4" />
+                        <Heart className="h-4 w-4" fill={m.is_favorite === 1 ? 'currentColor' : 'none'} />
                       </button>
-                      <button
-                        onClick={() => setConfirmDelete(m)}
-                        title="Delete from archive"
-                        className="text-gray-400 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => reprocessMut.mutate(m.media_id)}
+                          disabled={reprocessMut.isPending}
+                          title="Reprocess"
+                          className="text-gray-400 hover:text-gray-700"
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => setConfirmDelete(m)}
+                          title="Delete from archive"
+                          className="text-gray-400 hover:text-red-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   </td>
                 </tr>

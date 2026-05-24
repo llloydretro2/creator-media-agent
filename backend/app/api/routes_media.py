@@ -32,6 +32,7 @@ class ProcessRequest(BaseModel):
 
 class MediaUpdate(BaseModel):
     user_notes: str | None = None
+    is_favorite: bool | None = None
 
 
 class UtteranceOut(BaseModel):
@@ -57,12 +58,16 @@ def list_media(
     project_id: str | None = None,
     sort: str = Query("created_at_desc", pattern="^(created_at_desc|created_at_asc|duration_desc|clip_score_desc)$"),
     clip_score_min: float | None = Query(None, ge=0.0, le=1.0),
+    favorites_only: bool = Query(False),
     db: Session = Depends(get_db),
 ):
     needs_join = sort == "clip_score_desc" or clip_score_min is not None
     q = db.query(MediaFile)
     if project_id:
         q = q.filter_by(project_id=project_id)
+
+    if favorites_only:
+        q = q.filter(MediaFile.is_favorite == 1)
 
     if needs_join:
         q = q.outerjoin(MediaSummary, MediaFile.media_id == MediaSummary.media_id)
@@ -152,6 +157,8 @@ def update_media(media_id: str, body: MediaUpdate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="Media file not found")
     if body.user_notes is not None:
         media.user_notes = body.user_notes
+    if body.is_favorite is not None:
+        media.is_favorite = 1 if body.is_favorite else 0
     db.commit()
     db.refresh(media)
     return media

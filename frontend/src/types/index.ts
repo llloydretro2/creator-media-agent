@@ -32,6 +32,7 @@ export interface MediaFile {
   status: MediaStatus
   error_message: string | null
   user_notes: string | null
+  is_favorite: number
   created_at: string
   updated_at: string
 }

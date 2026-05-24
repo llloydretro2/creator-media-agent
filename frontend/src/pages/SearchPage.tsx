@@ -3,7 +3,18 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Search, FileText, Film, Users, Zap } from 'lucide-react'
 import { searchApi } from '../api/search'
+import { speakersApi } from '../api/speakers'
 import type { SearchResult, SearchResultType } from '../types'
+
+type TypeFilter = 'all' | SearchResultType
+
+const TYPE_CHIPS: { key: TypeFilter; label: string; icon: React.ReactNode }[] = [
+  { key: 'all', label: 'All', icon: null },
+  { key: 'transcript', label: 'Transcript', icon: <FileText className="h-3.5 w-3.5" /> },
+  { key: 'media', label: 'Media', icon: <Film className="h-3.5 w-3.5" /> },
+  { key: 'speaker', label: 'Speaker', icon: <Users className="h-3.5 w-3.5" /> },
+  { key: 'interaction', label: 'Interaction', icon: <Zap className="h-3.5 w-3.5" /> },
+]
 
 const CATEGORY_META: Record<SearchResultType, { label: string; icon: React.ReactNode; color: string }> = {
   transcript: { label: 'Transcript', icon: <FileText className="h-3.5 w-3.5" />, color: 'text-indigo-600' },
@@ -33,6 +44,8 @@ export function SearchPage() {
   const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
+  const [speakerId, setSpeakerId] = useState<string>('')
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -45,15 +58,32 @@ export function SearchPage() {
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
   }, [input])
 
+  const activeType = typeFilter === 'all' ? undefined : typeFilter
+  const activeSpeakerId = typeFilter === 'transcript' && speakerId ? speakerId : undefined
+
   const { data, isFetching } = useQuery({
-    queryKey: ['search', query],
-    queryFn: () => searchApi.search(query),
+    queryKey: ['search', query, typeFilter, speakerId],
+    queryFn: () => searchApi.search(query, 50, activeType, activeSpeakerId),
     enabled: query.length >= 2,
     staleTime: 30_000,
   })
 
-  const byType = (type: SearchResultType) =>
-    (data?.results ?? []).filter(r => r.type === type)
+  const { data: speakers = [] } = useQuery({
+    queryKey: ['speakers'],
+    queryFn: () => speakersApi.list(),
+    enabled: typeFilter === 'transcript',
+  })
+
+  // Count results per type from the current result set (client-side for chip badges)
+  const countByType = (type: SearchResultType) =>
+    (data?.results ?? []).filter(r => r.type === type).length
+
+  const displayedResults = (data?.results ?? []).filter(r =>
+    typeFilter === 'all' || r.type === typeFilter,
+  )
+
+  const groupedByType = (type: SearchResultType) =>
+    displayedResults.filter(r => r.type === type)
 
   function handleClick(result: SearchResult) {
     if (result.type === 'speaker') {
@@ -70,7 +100,13 @@ export function SearchPage() {
     }
   }
 
+  const chipCls = (active: boolean) =>
+    `flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+      active ? 'bg-violet-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+    }`
+
   const categories: SearchResultType[] = ['transcript', 'media', 'speaker', 'interaction']
+  const shownCategories = typeFilter === 'all' ? categories : [typeFilter as SearchResultType]
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
@@ -90,18 +126,56 @@ export function SearchPage() {
         )}
       </div>
 
+      {/* Type filter chips */}
+      <div className="flex flex-wrap items-center gap-2">
+        {TYPE_CHIPS.map(chip => {
+          const count = chip.key === 'all'
+            ? (data?.total ?? 0)
+            : countByType(chip.key as SearchResultType)
+          const active = typeFilter === chip.key
+          return (
+            <button
+              key={chip.key}
+              onClick={() => { setTypeFilter(chip.key); if (chip.key !== 'transcript') setSpeakerId('') }}
+              className={chipCls(active)}
+            >
+              {chip.icon}
+              {chip.label}
+              {data && count > 0 && (
+                <span className={`ml-0.5 ${active ? 'text-violet-200' : 'text-gray-400'}`}>
+                  {count}
+                </span>
+              )}
+            </button>
+          )
+        })}
+
+        {typeFilter === 'transcript' && speakers.length > 0 && (
+          <select
+            value={speakerId}
+            onChange={e => setSpeakerId(e.target.value)}
+            className="rounded-full border border-gray-300 px-3 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500"
+          >
+            <option value="">All speakers</option>
+            {speakers.map(s => (
+              <option key={s.speaker_id} value={s.speaker_id}>{s.display_name}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
       {!query && (
         <p className="text-sm text-gray-400">输入至少 2 个字符开始搜索</p>
       )}
 
-      {query && data && data.total === 0 && !isFetching && (
+      {query && data && displayedResults.length === 0 && !isFetching && (
         <p className="text-sm text-gray-500">没有找到与 "<strong>{query}</strong>" 相关的内容</p>
       )}
 
-      {data && data.total > 0 && (
+      {data && displayedResults.length > 0 && (
         <div className="space-y-8">
-          {categories.map(type => {
-            const items = byType(type)
+          {shownCategories.map(type => {
+            const items = groupedByType(type)
             if (items.length === 0) return null
             const meta = CATEGORY_META[type]
             return (

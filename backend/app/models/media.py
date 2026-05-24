@@ -19,6 +19,7 @@ class MediaFile(Base):
     status: Mapped[str | None] = mapped_column(String, default="pending", index=True)
     error_message: Mapped[str | None] = mapped_column(Text)
     user_notes: Mapped[str | None] = mapped_column(Text)
+    is_favorite: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[str | None] = mapped_column(String)
     processed_at: Mapped[str | None] = mapped_column(String)
     updated_at: Mapped[str | None] = mapped_column(String)

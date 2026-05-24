@@ -51,6 +51,12 @@ def _apply_migrations():
             "speaker_a_id TEXT, speaker_b_id TEXT, confidence REAL, reason TEXT, "
             "status TEXT DEFAULT 'pending', created_at TEXT, updated_at TEXT)"
         ),
+        "ALTER TABLE media_files ADD COLUMN is_favorite INTEGER DEFAULT 0",
+        (
+            "CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5("
+            "content, source_type UNINDEXED, source_id UNINDEXED, "
+            "media_id UNINDEXED, tokenize='unicode61')"
+        ),
     ]
     with engine.connect() as conn:
         for stmt in migrations:
