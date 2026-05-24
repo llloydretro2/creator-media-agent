@@ -12,6 +12,7 @@ from .api.routes_speakers import router as speakers_router
 from .api.routes_tasks import router as tasks_router
 from .api.routes_settings import router as settings_router
 from .api.routes_interactions import router as interactions_router
+from .api.routes_search import router as search_router
 
 
 @asynccontextmanager
@@ -47,3 +48,4 @@ app.include_router(speakers_router)
 app.include_router(tasks_router)
 app.include_router(settings_router)
 app.include_router(interactions_router)
+app.include_router(search_router)

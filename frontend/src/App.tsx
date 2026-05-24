@@ -6,6 +6,7 @@ import { MediaDetailPage } from './pages/MediaDetailPage'
 import { SpeakersPage } from './pages/SpeakersPage'
 import { TasksPage } from './pages/TasksPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SearchPage } from './pages/SearchPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000, retry: 1 } },
@@ -19,6 +20,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/library" replace />} />
             <Route path="library" element={<LibraryPage />} />
+            <Route path="search" element={<SearchPage />} />
             <Route path="media/:mediaId" element={<MediaDetailPage />} />
             <Route path="speakers" element={<SpeakersPage />} />
             <Route path="tasks" element={<TasksPage />} />

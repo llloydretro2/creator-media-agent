@@ -1,10 +1,11 @@
-import { useState, useRef, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RefreshCw, FileText, BarChart2, Zap } from 'lucide-react'
+import { ArrowLeft, RefreshCw, FileText, BarChart2, Zap, Download } from 'lucide-react'
 import { mediaApi } from '../api/media'
 import { speakersApi } from '../api/speakers'
 import { interactionsApi } from '../api/interactions'
+import { exportUrl } from '../api/search'
 import { StatusBadge } from '../components/StatusBadge'
 import type { Utterance, InteractionEvent } from '../types'
 
@@ -45,8 +46,11 @@ type Tab = 'transcript' | 'summary' | 'interactions'
 
 export function MediaDetailPage() {
   const { mediaId } = useParams<{ mediaId: string }>()
+  const [searchParams] = useSearchParams()
   const qc = useQueryClient()
-  const [tab, setTab] = useState<Tab>('transcript')
+  const [tab, setTab] = useState<Tab>(() =>
+    searchParams.get('tab') === 'interactions' ? 'interactions' : 'transcript'
+  )
   const utteranceRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
   const { data: media } = useQuery({
@@ -112,6 +116,14 @@ export function MediaDetailPage() {
     }, 80)
   }, [])
 
+  // Jump to highlighted utterance from search results (?highlight=utteranceId)
+  useEffect(() => {
+    const highlightId = searchParams.get('highlight')
+    if (highlightId && transcript.length > 0) {
+      jumpToUtterance(highlightId)
+    }
+  }, [searchParams, transcript.length, jumpToUtterance])
+
   if (!media) return <div className="p-6 text-sm text-gray-500">Loading…</div>
 
   const tabs: { key: Tab; icon: React.ReactNode; label: string }[] = [
@@ -165,7 +177,23 @@ export function MediaDetailPage() {
       </div>
 
       {tab === 'transcript' && (
-        <div className="space-y-0.5">
+        <div className="space-y-3">
+          {transcript.length > 0 && (
+            <div className="flex gap-2 justify-end">
+              {(['txt', 'srt', 'json'] as const).map(fmt => (
+                <a
+                  key={fmt}
+                  href={exportUrl.transcript(mediaId!, fmt)}
+                  download
+                  className="flex items-center gap-1.5 rounded border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50"
+                >
+                  <Download className="h-3 w-3" />
+                  {fmt.toUpperCase()}
+                </a>
+              ))}
+            </div>
+          )}
+          <div className="space-y-0.5">
           {transcript.length === 0 ? (
             <p className="text-sm text-gray-500">No transcript yet.</p>
           ) : (
@@ -186,11 +214,24 @@ export function MediaDetailPage() {
               </div>
             ))
           )}
+          </div>
         </div>
       )}
 
       {tab === 'summary' && (
         <div className="space-y-4">
+          {summary && (
+            <div className="flex justify-end">
+              <a
+                href={exportUrl.summary(mediaId!)}
+                download
+                className="flex items-center gap-1.5 rounded border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50"
+              >
+                <Download className="h-3 w-3" />
+                Markdown
+              </a>
+            </div>
+          )}
           {!summary ? (
             <p className="text-sm text-gray-500">No summary yet.</p>
           ) : (

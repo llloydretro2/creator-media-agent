@@ -2,11 +2,13 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models.project import Project
+from ..services.export_service import export_project_zip
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -80,3 +82,15 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Project not found")
     db.delete(project)
     db.commit()
+
+
+@router.get("/{project_id}/export")
+def export_project(project_id: str, db: Session = Depends(get_db)):
+    if not db.query(Project).filter_by(project_id=project_id).first():
+        raise HTTPException(status_code=404, detail="Project not found")
+    zip_bytes, filename = export_project_zip(db, project_id)
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

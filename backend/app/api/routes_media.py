@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
@@ -7,6 +8,7 @@ from ..models.media import MediaFile
 from ..models.transcript import Utterance
 from ..models.summary import MediaSummary
 from ..services.scanner import scan_directory
+from ..services.export_service import export_transcript, export_summary
 from ..workers.pipeline import run_pipeline
 from ..workers.task_manager import create_task, reset_task
 
@@ -134,3 +136,31 @@ def get_summary(media_id: str, db: Session = Depends(get_db)):
     if not summary:
         raise HTTPException(status_code=404, detail="Summary not yet generated for this media file")
     return summary
+
+
+@router.get("/{media_id}/export/transcript")
+def export_media_transcript(
+    media_id: str,
+    format: str = Query("txt", pattern="^(txt|srt|json)$"),
+    db: Session = Depends(get_db),
+):
+    if not db.query(MediaFile).filter_by(media_id=media_id).first():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    content, media_type, filename = export_transcript(db, media_id, format)
+    return Response(
+        content=content.encode("utf-8"),
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{media_id}/export/summary")
+def export_media_summary(media_id: str, db: Session = Depends(get_db)):
+    if not db.query(MediaFile).filter_by(media_id=media_id).first():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    content, media_type, filename = export_summary(db, media_id)
+    return Response(
+        content=content.encode("utf-8"),
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

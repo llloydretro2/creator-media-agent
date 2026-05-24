@@ -97,6 +97,24 @@ export interface ProcessingTask {
   completed_at: string | null
 }
 
+export type SearchResultType = 'transcript' | 'media' | 'speaker' | 'interaction'
+
+export interface SearchResult {
+  type: SearchResultType
+  id: string
+  media_id: string | null
+  title: string
+  subtitle: string
+  start_time: number | null
+  utterance_id: string | null
+}
+
+export interface SearchResponse {
+  query: string
+  total: number
+  results: SearchResult[]
+}
+
 export interface InteractionEvent {
   interaction_id: string
   media_id: string | null

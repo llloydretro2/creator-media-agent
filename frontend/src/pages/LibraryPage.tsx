@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { FolderOpen, Play, RefreshCw, Search } from 'lucide-react'
+import { FolderOpen, Play, RefreshCw, Search, Download } from 'lucide-react'
 import { mediaApi } from '../api/media'
 import { projectsApi } from '../api/projects'
+import { exportUrl } from '../api/search'
 import { StatusBadge } from '../components/StatusBadge'
 import type { MediaFile } from '../types'
 
@@ -77,16 +78,28 @@ export function LibraryPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Media Library</h1>
-        {scannedOrFailed.length > 0 && (
-          <button
-            onClick={() => processMut.mutate(undefined)}
-            disabled={processMut.isPending || !projectId}
-            className="flex items-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
-          >
-            <Play className="h-4 w-4" />
-            Process {scannedOrFailed.length} file{scannedOrFailed.length !== 1 ? 's' : ''}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {projectId && (
+            <a
+              href={exportUrl.projectZip(projectId)}
+              download
+              className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <Download className="h-4 w-4" />
+              Export ZIP
+            </a>
+          )}
+          {scannedOrFailed.length > 0 && (
+            <button
+              onClick={() => processMut.mutate(undefined)}
+              disabled={processMut.isPending || !projectId}
+              className="flex items-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+            >
+              <Play className="h-4 w-4" />
+              Process {scannedOrFailed.length} file{scannedOrFailed.length !== 1 ? 's' : ''}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Scan bar */}
