@@ -2342,6 +2342,24 @@ Detail page → appearances list with file names → click → MediaDetailPage
 Detail page → edit notes → Save → PATCH /api/speakers/:id succeeds
 ```
 
+**Phase 8 status: COMPLETE**
+
+Implementation summary:
+
+- `backend/app/api/routes_media.py` — `GET /api/media` gains `sort` query param (`created_at_desc/asc`, `duration_desc`, `clip_score_desc` via LEFT JOIN to `media_summaries`); new `DELETE /api/media/{id}` cascades across utterances, interaction_events, media_summaries, speaker_appearances, processing_tasks
+- `backend/app/api/routes_interactions.py` — new `PATCH /api/interactions/{id}` with `InteractionUpdate` schema (topic, summary, tone, clip_worthy_score); new `DELETE /api/interactions/{id}` returning 204; `GET /api/interactions` gains `?participant=` LIKE filter and `?limit=` param
+- `frontend/src/api/client.ts` — `del()` rewritten to handle 204 No Content (no JSON parse)
+- `frontend/src/api/media.ts` — `list()` accepts `sort` param; `remove()` added
+- `frontend/src/api/interactions.ts` — `update()`, `remove()`, `listByParticipant()` added
+- `frontend/src/api/speakers.ts` — `updateNotes()` added via `PATCH /api/speakers/{id}`
+- `frontend/src/types/index.ts` — `Speaker` gains `notes`, `appearance_count`, `total_speaking_time`; `SpeakerAppearance` updated to match actual backend fields (`speaking_time`, `match_confidence`, etc.); `InteractionUpdate` added
+- `frontend/src/pages/LibraryPage.tsx` — status filter chips with per-category counts; sort dropdown; per-row trash icon (hover-visible) with `DeleteConfirm` modal; query key includes `sort`
+- `frontend/src/pages/MediaDetailPage.tsx` — `InteractionCard` gets edit icon (opens `EditInteractionModal`) and inline delete confirm (two-button, no full modal); optimistic cache update on both edit save and delete
+- `frontend/src/pages/SpeakerDetailPage.tsx` — new page at `/speakers/:speakerId`; inline name edit, notes textarea with save/cancel, appearance list with speaking time and match confidence, recent interactions list (up to 50, filtered by participant name via backend)
+- `frontend/src/pages/SpeakersPage.tsx` — speaker display name replaced with `<Link to="/speakers/:id">`
+- `frontend/src/App.tsx` — `/speakers/:speakerId` route added inside Layout
+- Build verified: 336 KB JS, zero TypeScript errors
+
 ---
 
 ## 23. Coding Agent Instructions
