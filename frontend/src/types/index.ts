@@ -1,0 +1,111 @@
+export type MediaStatus =
+  | 'scanned'
+  | 'audio_extracted'
+  | 'transcribed'
+  | 'diarized'
+  | 'speaker_matched'
+  | 'summarized'
+  | 'completed'
+  | 'failed'
+
+export type SpeakerRole = 'host' | 'guest' | 'unknown'
+
+export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+
+export interface Project {
+  project_id: string
+  name: string
+  description: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MediaFile {
+  media_id: string
+  project_id: string | null
+  file_path: string
+  file_name: string
+  file_size: number | null
+  duration_seconds: number | null
+  file_hash: string | null
+  status: MediaStatus
+  error_message: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Speaker {
+  speaker_id: string
+  display_name: string
+  role: SpeakerRole
+  is_host: boolean
+  user_named: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface SpeakerAppearance {
+  appearance_id: string
+  speaker_id: string
+  media_id: string
+  local_speaker_label: string
+  utterance_count: number
+  total_speaking_time: number
+}
+
+export interface Utterance {
+  utterance_id: string
+  media_id: string | null
+  speaker_id: string | null
+  local_speaker_label: string | null
+  start_time: number | null
+  end_time: number | null
+  language: string | null
+  raw_text: string | null
+  normalized_text: string | null
+  asr_confidence: number | null
+  created_at: string | null
+}
+
+export interface MediaSummary {
+  summary_id: string
+  media_id: string
+  title: string | null
+  archive_title: string | null
+  short_summary: string | null
+  detailed_summary: string | null
+  tags: string | null
+  topics: string | null
+  clip_worthy_score: number | null
+  clip_worthy_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ProcessingTask {
+  task_id: string
+  project_id: string | null
+  task_type: string
+  related_id: string | null
+  status: TaskStatus
+  progress: number | null
+  error_message: string | null
+  created_at: string
+  updated_at: string
+  started_at: string | null
+  completed_at: string | null
+}
+
+export interface AppSettings {
+  llm_provider: string
+  llm_model: string
+  asr_provider: string
+  asr_model: string
+  asr_device: string
+  default_language: string
+  diarization_provider: string
+  cost_mode: string
+  app_data_dir: string
+  app_env: string
+  llm_key_configured: boolean
+}

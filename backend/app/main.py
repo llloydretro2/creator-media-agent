@@ -10,6 +10,7 @@ from .api.routes_projects import router as projects_router
 from .api.routes_media import router as media_router
 from .api.routes_speakers import router as speakers_router
 from .api.routes_tasks import router as tasks_router
+from .api.routes_settings import router as settings_router
 
 
 @asynccontextmanager
@@ -43,3 +44,4 @@ app.include_router(projects_router)
 app.include_router(media_router)
 app.include_router(speakers_router)
 app.include_router(tasks_router)
+app.include_router(settings_router)

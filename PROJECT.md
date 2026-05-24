@@ -1805,6 +1805,26 @@ Open http://localhost:5173
 → Settings → current config shown, test-connection works
 ```
 
+**Phase 4 status: COMPLETE**
+
+Completed implementation:
+
+- `backend/app/api/routes_settings.py` — GET /api/settings, POST /api/settings/test-llm-provider, POST /api/settings/test-asr-provider; registered in main.py
+- `frontend/` — Vite + React 19 + TypeScript scaffold
+- Tailwind CSS v4 via `@tailwindcss/vite` Vite plugin (no tailwind.config.js needed with v4)
+- Vite dev proxy: `/api` → `http://localhost:8000`
+- `src/types/index.ts` — TypeScript interfaces for all backend entities
+- `src/api/` — typed fetch layer: client.ts, projects.ts, media.ts, speakers.ts, tasks.ts, settings.ts
+- `src/components/Layout.tsx` — sidebar nav (Library / Speakers / Tasks / Settings) using React Router NavLink
+- `src/components/StatusBadge.tsx` — colour-coded media status badges
+- `src/pages/LibraryPage.tsx` — media list with project filter, scan bar, search, process-all button, reprocess per-file; 5-second auto-refresh
+- `src/pages/MediaDetailPage.tsx` — transcript tab (timestamped + speaker-labelled) and summary tab (title, short/detailed summary, tags, clip score)
+- `src/pages/SpeakersPage.tsx` — speaker list with inline rename modal, role dropdown, mark-host star button
+- `src/pages/TasksPage.tsx` — active and history task tables with progress bar, cancel and retry actions; 3-second auto-refresh
+- `src/pages/SettingsPage.tsx` — read-only provider config display, test-LLM and test-ASR connection buttons
+
+Production build: `npm run build` → 297 KB JS, 20 KB CSS, zero TypeScript errors.
+
 ---
 
 ### Phase 5 — Interaction Extraction
