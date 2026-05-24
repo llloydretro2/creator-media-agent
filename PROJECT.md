@@ -1651,18 +1651,88 @@ POST cancel on completed task   → 400 + reason
 
 ### Phase 3 — LLM Summarization and Metadata
 
-Goal: integrate LLM providers to generate titles, summaries, tags, and clip scores.
+Goal: integrate LLM providers to generate titles, summaries, tags, and clip scores for every processed media file. Results are stored in `media_summaries` and queryable via API.
 
-Implement:
+**New pipeline stage:**
 
-- `providers/llm/stub.py` — test stub returning fake summary JSON
-- `providers/llm/deepseek.py` — DeepSeek API implementation
-- `services/summarizer.py` — calls LLM provider, validates JSON output, writes to `media_summaries`
-- JSON schema validation and retry-on-failure logic
-- Prompt files: `prompts/summarize_media.md`, `prompts/generate_titles.md`
-- Add `summarized` stage to pipeline
-- `GET /api/media/{id}/summary` endpoint
-- Cost mode support: economy / standard / high-quality
+```text
+Before: ... → speaker_matched → completed
+After:  ... → speaker_matched → summarized → completed
+```
+
+**Components:**
+
+- `providers/llm/stub.py` — returns fixed fake summary JSON; no API key required; used for pipeline testing
+- `providers/llm/deepseek.py` — real implementation using `httpx` against DeepSeek's OpenAI-compatible API; `response_format: json_object` enforced; configurable `base_url` so it can also target OpenAI or other compatible endpoints
+- `providers/factory.py` update — add `get_llm_provider()` switching on `LLM_PROVIDER` env var
+- `app/prompts/summarize_media.md` — prompt template loaded at runtime (not hardcoded); includes speaker map, formatted transcript, JSON schema, and cost-mode-specific instructions
+- `services/summarizer.py` — builds transcript string (replaces speaker IDs with display names), loads prompt, calls LLM, validates output with Pydantic, retries once with repair prompt on failure, writes to `media_summaries`
+- `workers/pipeline.py` update — add `summarized` stage after `speaker_matched`; fully resumable
+- `api/routes_media.py` update — add `GET /api/media/{id}/summary`
+- `app/config.py` update — add `cost_mode` setting
+- `.env.example` update — document `COST_MODE`
+
+**JSON output schema (validated by Pydantic before DB write):**
+
+```json
+{
+  "title": "string",
+  "archive_title": "string",
+  "short_summary": "string",
+  "detailed_summary": "string",
+  "tags": ["string"],
+  "topics": ["string"],
+  "clip_worthy_score": 0.0,
+  "clip_worthy_reason": "string"
+}
+```
+
+**Cost mode (controls prompt verbosity, not output schema):**
+
+| Mode | Behaviour |
+|------|-----------|
+| `economy` | Short summary, ≤3 tags, skip deep clip analysis |
+| `standard` | Full output, default |
+| `high_quality` | Detailed summary, multi-angle clip analysis, richer topics |
+
+**LLM failure handling:**
+
+1. Parse JSON from response
+2. Validate against Pydantic schema
+3. If invalid → retry once with repair prompt
+4. If still invalid → raise exception → pipeline sets `media.status` to last success (`speaker_matched`), task fails with error message; raw LLM output preserved in error for debugging
+
+**Intentionally deferred to later phases:**
+
+- `generate_titles` as a separate LLM call (title is included in `summarize_media` output)
+- Speaker profile update via LLM (Phase 5)
+- Interaction extraction (Phase 5)
+- WebUI display of summaries (Phase 4)
+
+**Implementation order:**
+
+1. `app/config.py` — add `cost_mode`
+2. `providers/llm/stub.py`
+3. `providers/llm/deepseek.py`
+4. `providers/factory.py` — add `get_llm_provider()`
+5. `app/prompts/summarize_media.md`
+6. `services/summarizer.py` — JSON validation + retry
+7. `workers/pipeline.py` — add `summarized` stage
+8. `api/routes_media.py` — add summary endpoint
+9. `.env.example` update
+
+**Phase 3 complete when:**
+
+```bash
+# Stub mode (no API key needed)
+ASR_PROVIDER=stub LLM_PROVIDER=stub uvicorn app.main:app
+POST /api/media/process       → task completes through summarized stage
+GET  /api/media/{id}/summary  → returns title, summaries, tags, clip score
+
+# Real DeepSeek
+LLM_PROVIDER=deepseek DEEPSEEK_API_KEY=sk-... uvicorn app.main:app
+GET  /api/media/{id}/summary  → real Chinese title and summary generated from transcript
+```
 
 ---
 
