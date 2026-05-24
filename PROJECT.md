@@ -2082,15 +2082,86 @@ End-to-end verified: stub pipeline writes 3 interaction events with correct spea
 
 ### Phase 6 — Search and Export
 
-Goal: support real user workflows across the full archive.
+Goal: make the archive's accumulated data retrievable and portable. Users can search by keyword across all transcripts, summaries, speakers, and interactions, and can export individual files or entire projects.
 
-Implement:
+**Scope:**
 
-- `services/search_service.py` — full-text search across media, utterances, speakers, interactions
-- `GET /api/search?q=...` with mixed result types
-- Search UI page
-- `services/export_service.py` — transcript as TXT/SRT/JSON, summary as Markdown, full project ZIP
-- Export endpoints and UI triggers
+- Global keyword search across all tables (LIKE-based; SQLite FTS5 deferred to Phase 7 if needed)
+- Mixed result types with per-category grouping; click-to-navigate to media detail + utterance
+- Single-file export: transcript (TXT / SRT / JSON) + summary (Markdown)
+- Project-level batch export: ZIP containing all completed files' transcripts and summaries
+- Keyword highlight in search results; `?highlight=utteranceId` URL param for deep-link to transcript line
+
+**Backend additions:**
+
+`services/search_service.py` — `search(db, q, limit=50) -> dict`
+
+Searches 4 tables independently, returns typed result list:
+
+| Category | Fields searched |
+|---|---|
+| `transcript` | `utterances.raw_text` |
+| `media` | `media_files.file_name`, `media_summaries.title`, `short_summary`, `tags` |
+| `speaker` | `speakers.display_name` |
+| `interaction` | `interaction_events.topic`, `summary` |
+
+Result shape per item: `type`, `id`, `media_id`, `title`, `subtitle`, `start_time`, `utterance_id`
+
+`api/routes_search.py` — `GET /api/search?q=&limit=`
+
+`services/export_service.py` — three functions:
+
+- `export_transcript(db, media_id, format)` → `(content, media_type, filename)` — formats: `txt` (`[MM:SS] Speaker: text`), `srt` (SRT subtitle), `json` (array of utterance objects)
+- `export_summary(db, media_id)` → Markdown file with title, summaries, tags, topics, clip score
+- `export_project_zip(db, project_id)` → ZIP bytes via `io.BytesIO` + `zipfile`; one subfolder per completed media file; structure: `{project}/{file_name}/transcript.txt` + `summary.md`
+
+Export endpoints added to existing route files:
+- `GET /api/media/{id}/export/transcript?format=txt|srt|json` → file download
+- `GET /api/media/{id}/export/summary` → Markdown download
+- `GET /api/projects/{id}/export` → ZIP download
+
+**Frontend additions:**
+
+- `types/index.ts` — `SearchResult`, `SearchResponse`, `SearchResultType`
+- `api/search.ts` — `searchApi.search(q, limit)`
+- `api/media.ts` — `exportUrl.transcript(id, format)`, `exportUrl.summary(id)` (plain URL strings for `<a download>` links)
+- `api/projects.ts` — `exportZipUrl(id)` URL string
+- `pages/SearchPage.tsx` — search bar (300ms debounce), results grouped by category, keyword `<mark>` highlight, click-to-navigate (transcript → MediaDetailPage with `?highlight=utteranceId`)
+- `components/Layout.tsx` — Search nav item added (Search icon, `/search` route)
+- `pages/MediaDetailPage.tsx` — export `<a download>` buttons on Transcript and Summary tabs; read `?highlight=utteranceId` from URL on mount → auto-switch to Transcript tab + scroll + highlight
+- `pages/LibraryPage.tsx` — "Export Project ZIP" `<a download>` button when a project is selected
+
+**Implementation order:**
+
+1. `services/search_service.py`
+2. `api/routes_search.py` + register in `main.py`
+3. `services/export_service.py`
+4. Export endpoints in `routes_media.py` + `routes_projects.py`
+5. `types/index.ts` — search types
+6. `api/search.ts` + export URL helpers
+7. `pages/SearchPage.tsx`
+8. `components/Layout.tsx` — Search nav
+9. `pages/MediaDetailPage.tsx` — export buttons + `?highlight` support
+10. `pages/LibraryPage.tsx` — Export ZIP button
+11. End-to-end verification
+
+**Intentionally deferred:**
+
+- SQLite FTS5 virtual table (LIKE is sufficient for local MVP scale)
+- Advanced filters (date range, speaker, clip score) → Phase 7
+- Subtitle embedding into video → out of scope
+- Search result pagination → out of scope for MVP
+
+**Phase 6 complete when:**
+
+```
+GET /api/search?q=操作 → mixed results across transcript / media / interaction
+Click transcript result → MediaDetailPage Transcript tab scrolls to utterance + highlights
+GET /api/media/{id}/export/transcript?format=srt → .srt file download
+GET /api/media/{id}/export/summary → .md file download
+GET /api/projects/{id}/export → .zip with all completed files
+Search page keyword highlight working
+```
 
 ---
 
