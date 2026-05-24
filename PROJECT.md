@@ -1729,17 +1729,81 @@ GET  /api/media/bad-id/summary → 404
 
 ### Phase 4 — WebUI MVP
 
-Goal: make the system usable without the command line.
+Goal: make the system usable without the command line. Users should be able to complete the full core workflow in the browser: create project → scan directory → process files → view transcripts and summaries → manage speakers.
 
-Implement:
+**Tech stack:**
 
-- React + TypeScript + Tailwind CSS frontend
-- Setup page (project creation, directory selection, API key config)
-- Media library page (file list, status, short summary, speakers, tags)
-- Media detail page (transcript with timestamps, summary, speaker list)
-- Speaker archive page (rename, role, aliases, appearances)
-- Task monitor page (progress, errors, retry)
-- Settings page (provider config, cost mode, data path)
+| Layer | Choice |
+|-------|--------|
+| Framework | React 18 + TypeScript |
+| Build | Vite |
+| Styling | Tailwind CSS |
+| Components | shadcn/ui (Radix UI primitives) |
+| Data fetching | TanStack Query (React Query) |
+| Routing | React Router v6 |
+| HTTP | Native fetch (typed wrapper) |
+
+**Backend additions (minimal):**
+
+- `api/routes_settings.py` — `GET /api/settings` (non-sensitive config), `POST /api/settings/test-llm-provider`, `POST /api/settings/test-asr-provider`
+- `PATCH /api/settings` deferred to Phase 7 (desktop config UI); `.env` is the config source for now
+
+**Frontend structure:**
+
+```
+frontend/src/
+  api/          ← typed fetch functions per resource
+  types/        ← TypeScript interfaces mirroring backend schemas
+  components/   ← Layout, StatusBadge, TranscriptView, SummaryCard, etc.
+  pages/        ← one file per page
+```
+
+**Pages (6 total):**
+
+1. **Setup page** — first-run flow; create project + enter media directory + scan; auto-shown when no projects exist
+2. **Media library page** — file list with AI title, status badge, speakers, short summary; scan + process buttons; link to detail
+3. **Media detail page** — three tabs: Summary (title/summaries/tags/clip score), Transcript (timestamped lines with speaker filter), Speakers (appearances in this file)
+4. **Speaker archive page** — list with inline rename, role dropdown, mark-host button, appearance count and speaking time
+5. **Task monitor page** — live polling (2s interval when tasks are running); running / completed / failed columns; retry button on failed tasks
+6. **Settings page** — read-only display of current provider config; test-connection buttons for LLM and ASR
+
+**Implementation order:**
+
+1. Vite + React + TypeScript scaffold
+2. Tailwind CSS + shadcn/ui setup
+3. `types/index.ts` — all TypeScript interfaces
+4. `api/` layer — typed fetch functions
+5. Backend: `routes_settings.py` + register in `main.py`
+6. `Layout.tsx` + React Router routing
+7. Media library page
+8. Media detail page
+9. Speaker archive page
+10. Task monitor page (with polling)
+11. Settings page
+12. Setup / first-run page
+
+**Intentionally deferred:**
+
+- Search UI (Phase 6)
+- Export UI (Phase 6)
+- Interaction events display (Phase 5)
+- Speaker merge UI (Phase 5)
+- Native filesystem picker (Phase 7)
+- `PATCH /api/settings` (Phase 7)
+- Dark mode, mobile layout
+
+**Phase 4 complete when:**
+
+```
+Open http://localhost:5173
+→ Setup page on first run → create project → scan directory
+→ Media library: file list with status badges
+→ Click "Process All" → Task monitor shows live progress
+→ Processing done → library shows AI titles and summaries
+→ Click a file → transcript + summary visible
+→ Speaker archive → inline rename + role assignment works
+→ Settings → current config shown, test-connection works
+```
 
 ---
 
