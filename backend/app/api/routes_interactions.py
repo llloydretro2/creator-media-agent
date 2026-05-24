@@ -1,6 +1,6 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -59,11 +59,18 @@ def _parse_json_list(value: str | None) -> list[str]:
 
 
 @router.get("", response_model=list[InteractionOut])
-def list_interactions(media_id: str | None = None, db: Session = Depends(get_db)):
+def list_interactions(
+    media_id: str | None = None,
+    participant: str | None = None,
+    limit: int = 200,
+    db: Session = Depends(get_db),
+):
     q = db.query(InteractionEvent)
     if media_id:
         q = q.filter_by(media_id=media_id)
-    rows = q.order_by(InteractionEvent.start_time).all()
+    if participant:
+        q = q.filter(InteractionEvent.participants.like(f'%{participant}%'))
+    rows = q.order_by(InteractionEvent.created_at.desc()).limit(limit).all()
     return [InteractionOut.from_orm_row(r) for r in rows]
 
 
@@ -78,6 +85,34 @@ def get_media_interactions(media_id: str, db: Session = Depends(get_db)):
         .all()
     )
     return [InteractionOut.from_orm_row(r) for r in rows]
+
+
+class InteractionUpdate(BaseModel):
+    topic: str | None = None
+    summary: str | None = None
+    tone: str | None = None
+    clip_worthy_score: float | None = Field(None, ge=0, le=10)
+
+
+@router.patch("/{interaction_id}", response_model=InteractionOut)
+def update_interaction(interaction_id: str, body: InteractionUpdate, db: Session = Depends(get_db)):
+    row = db.query(InteractionEvent).filter_by(interaction_id=interaction_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Interaction not found")
+    for field, value in body.model_dump(exclude_none=True).items():
+        setattr(row, field, value)
+    db.commit()
+    db.refresh(row)
+    return InteractionOut.from_orm_row(row)
+
+
+@router.delete("/{interaction_id}", status_code=204)
+def delete_interaction(interaction_id: str, db: Session = Depends(get_db)):
+    row = db.query(InteractionEvent).filter_by(interaction_id=interaction_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Interaction not found")
+    db.delete(row)
+    db.commit()
 
 
 @router.post("/media/{media_id}/extract")

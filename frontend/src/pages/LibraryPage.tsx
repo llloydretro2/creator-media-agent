@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { FolderOpen, Play, RefreshCw, Search, Download } from 'lucide-react'
-import { mediaApi } from '../api/media'
+import { FolderOpen, Play, RefreshCw, Search, Download, Trash2 } from 'lucide-react'
+import { mediaApi, type MediaSort } from '../api/media'
 import { projectsApi } from '../api/projects'
 import { exportUrl } from '../api/search'
 import { StatusBadge } from '../components/StatusBadge'
-import type { MediaFile } from '../types'
+import type { MediaFile, MediaStatus } from '../types'
 
 function formatDuration(secs: number | null) {
   if (!secs) return '—'
@@ -23,6 +23,52 @@ function formatSize(bytes: number | null) {
   return `${(bytes / 1e6).toFixed(0)} MB`
 }
 
+const PROCESSING_STATUSES: MediaStatus[] = [
+  'scanned', 'audio_extracted', 'transcribed', 'diarized',
+  'speaker_matched', 'summarized', 'interactions_extracted',
+]
+
+type StatusFilter = 'all' | 'processing' | 'completed' | 'failed'
+
+function statusFilterMatch(status: MediaStatus, filter: StatusFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'completed') return status === 'completed'
+  if (filter === 'failed') return status === 'failed'
+  if (filter === 'processing') return PROCESSING_STATUSES.includes(status)
+  return true
+}
+
+function DeleteConfirm({ name, onConfirm, onCancel }: { name: string; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+      <div className="bg-white rounded-lg shadow-lg p-6 w-96 space-y-4">
+        <h3 className="font-semibold text-gray-900">Remove from archive?</h3>
+        <p className="text-sm text-gray-600">
+          <strong className="font-medium">{name}</strong> and all its transcripts, summaries, and interactions will be permanently deleted. This cannot be undone.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button onClick={onCancel} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const SORT_OPTIONS: { value: MediaSort; label: string }[] = [
+  { value: 'created_at_desc', label: 'Added (newest)' },
+  { value: 'created_at_asc', label: 'Added (oldest)' },
+  { value: 'duration_desc', label: 'Duration (longest)' },
+  { value: 'clip_score_desc', label: 'Clip Score (highest)' },
+]
+
 export function LibraryPage() {
   const qc = useQueryClient()
   const [projectId, setProjectId] = useState<string>('')
@@ -30,6 +76,9 @@ export function LibraryPage() {
   const [scanDir, setScanDir] = useState('')
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [sort, setSort] = useState<MediaSort>('created_at_desc')
+  const [confirmDelete, setConfirmDelete] = useState<MediaFile | null>(null)
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projects'],
@@ -37,20 +86,27 @@ export function LibraryPage() {
   })
 
   const { data: media = [], isLoading } = useQuery({
-    queryKey: ['media', projectId],
-    queryFn: () => mediaApi.list(projectId || undefined),
+    queryKey: ['media', projectId, sort],
+    queryFn: () => mediaApi.list(projectId || undefined, sort),
     refetchInterval: 5000,
   })
 
   const processMut = useMutation({
-    mutationFn: (ids: string[] | undefined) =>
-      mediaApi.process(projectId, ids),
+    mutationFn: (ids: string[] | undefined) => mediaApi.process(projectId, ids),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['media'] }),
   })
 
   const reprocessMut = useMutation({
     mutationFn: (id: string) => mediaApi.reprocess(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['media'] }),
+  })
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => mediaApi.remove(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['media'] })
+      setConfirmDelete(null)
+    },
   })
 
   const handleScan = async () => {
@@ -68,14 +124,43 @@ export function LibraryPage() {
     }
   }
 
-  const filtered = media.filter(m =>
-    m.file_name.toLowerCase().includes(search.toLowerCase()),
-  )
+  const counts = useMemo(() => ({
+    all: media.length,
+    processing: media.filter(m => PROCESSING_STATUSES.includes(m.status)).length,
+    completed: media.filter(m => m.status === 'completed').length,
+    failed: media.filter(m => m.status === 'failed').length,
+  }), [media])
+
+  const filtered = useMemo(() =>
+    media.filter(m =>
+      statusFilterMatch(m.status, statusFilter) &&
+      m.file_name.toLowerCase().includes(search.toLowerCase()),
+    ), [media, statusFilter, search])
 
   const scannedOrFailed = media.filter(m => m.status === 'scanned' || m.status === 'failed')
 
+  const chipCls = (active: boolean) =>
+    `px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+      active ? 'bg-violet-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+    }`
+
+  const chips: { key: StatusFilter; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'processing', label: 'Processing' },
+    { key: 'completed', label: 'Completed' },
+    { key: 'failed', label: 'Failed' },
+  ]
+
   return (
     <div className="p-6 space-y-6">
+      {confirmDelete && (
+        <DeleteConfirm
+          name={confirmDelete.file_name}
+          onConfirm={() => deleteMut.mutate(confirmDelete.media_id)}
+          onCancel={() => setConfirmDelete(null)}
+        />
+      )}
+
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Media Library</h1>
         <div className="flex items-center gap-2">
@@ -133,15 +218,40 @@ export function LibraryPage() {
         {scanMsg && <p className="text-sm text-gray-600">{scanMsg}</p>}
       </div>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Filter by filename…"
-          className="w-full rounded-md border border-gray-300 pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
-        />
+      {/* Filters row */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Filter by filename…"
+              className="rounded-md border border-gray-300 pl-9 pr-4 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 w-64"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            {chips.map(c => (
+              <button key={c.key} onClick={() => setStatusFilter(c.key)} className={chipCls(statusFilter === c.key)}>
+                {c.label}
+                {counts[c.key] > 0 && (
+                  <span className={`ml-1.5 ${statusFilter === c.key ? 'text-violet-200' : 'text-gray-400'}`}>
+                    {counts[c.key]}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+        <select
+          value={sort}
+          onChange={e => setSort(e.target.value as MediaSort)}
+          className="rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+        >
+          {SORT_OPTIONS.map(o => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
       </div>
 
       {/* Table */}
@@ -150,7 +260,9 @@ export function LibraryPage() {
       ) : filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-300 p-12 text-center">
           <FolderOpen className="mx-auto h-8 w-8 text-gray-400 mb-2" />
-          <p className="text-sm text-gray-500">No media files yet. Scan a directory to get started.</p>
+          <p className="text-sm text-gray-500">
+            {media.length === 0 ? 'No media files yet. Scan a directory to get started.' : 'No files match the current filter.'}
+          </p>
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
@@ -166,7 +278,7 @@ export function LibraryPage() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {filtered.map((m: MediaFile) => (
-                <tr key={m.media_id} className="hover:bg-gray-50">
+                <tr key={m.media_id} className="hover:bg-gray-50 group">
                   <td className="px-4 py-3">
                     <Link to={`/media/${m.media_id}`} className="text-sm font-medium text-violet-700 hover:underline">
                       {m.file_name}
@@ -181,14 +293,23 @@ export function LibraryPage() {
                   <td className="px-4 py-3 text-sm text-gray-600">{formatDuration(m.duration_seconds)}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{formatSize(m.file_size)}</td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => reprocessMut.mutate(m.media_id)}
-                      disabled={reprocessMut.isPending}
-                      title="Reprocess"
-                      className="text-gray-400 hover:text-gray-700"
-                    >
-                      <RefreshCw className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => reprocessMut.mutate(m.media_id)}
+                        disabled={reprocessMut.isPending}
+                        title="Reprocess"
+                        className="text-gray-400 hover:text-gray-700"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(m)}
+                        title="Delete from archive"
+                        className="text-gray-400 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

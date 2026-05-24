@@ -4,9 +4,12 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..models.interaction import InteractionEvent
 from ..models.media import MediaFile
-from ..models.transcript import Utterance
+from ..models.speaker import SpeakerAppearance
 from ..models.summary import MediaSummary
+from ..models.task import ProcessingTask
+from ..models.transcript import Utterance
 from ..services.scanner import scan_directory
 from ..services.export_service import export_transcript, export_summary
 from ..workers.pipeline import run_pipeline
@@ -46,11 +49,26 @@ class UtteranceOut(BaseModel):
 # --- Routes ---
 
 @router.get("")
-def list_media(project_id: str | None = None, db: Session = Depends(get_db)):
+def list_media(
+    project_id: str | None = None,
+    sort: str = Query("created_at_desc", pattern="^(created_at_desc|created_at_asc|duration_desc|clip_score_desc)$"),
+    db: Session = Depends(get_db),
+):
     q = db.query(MediaFile)
     if project_id:
         q = q.filter_by(project_id=project_id)
-    return q.order_by(MediaFile.created_at.desc()).all()
+
+    if sort == "clip_score_desc":
+        q = q.outerjoin(MediaSummary, MediaFile.media_id == MediaSummary.media_id)
+        q = q.order_by(MediaSummary.clip_worthy_score.desc().nulls_last(), MediaFile.created_at.desc())
+    elif sort == "duration_desc":
+        q = q.order_by(MediaFile.duration_seconds.desc().nulls_last())
+    elif sort == "created_at_asc":
+        q = q.order_by(MediaFile.created_at.asc())
+    else:
+        q = q.order_by(MediaFile.created_at.desc())
+
+    return q.all()
 
 
 @router.get("/{media_id}")
@@ -114,6 +132,22 @@ def reprocess_media(
     task = create_task(db, media.project_id or "", "process_media", media_id)
     background_tasks.add_task(run_pipeline, media_id, task.task_id)
     return {"reprocessing": True, "task_id": task.task_id}
+
+
+@router.delete("/{media_id}", status_code=204)
+def delete_media(media_id: str, db: Session = Depends(get_db)):
+    """Remove a media file and all related data from the archive."""
+    media = db.query(MediaFile).filter_by(media_id=media_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+
+    db.query(Utterance).filter_by(media_id=media_id).delete()
+    db.query(InteractionEvent).filter_by(media_id=media_id).delete()
+    db.query(MediaSummary).filter_by(media_id=media_id).delete()
+    db.query(SpeakerAppearance).filter_by(media_id=media_id).delete()
+    db.query(ProcessingTask).filter(ProcessingTask.related_id == media_id).delete()
+    db.delete(media)
+    db.commit()
 
 
 @router.get("/{media_id}/transcript", response_model=list[UtteranceOut])

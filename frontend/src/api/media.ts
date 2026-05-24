@@ -1,9 +1,15 @@
-import { get, post } from './client'
+import { get, post, del } from './client'
 import type { MediaFile, Utterance, MediaSummary } from '../types'
 
+export type MediaSort = 'created_at_desc' | 'created_at_asc' | 'duration_desc' | 'clip_score_desc'
+
 export const mediaApi = {
-  list: (projectId?: string) =>
-    get<MediaFile[]>(projectId ? `/media?project_id=${projectId}` : '/media'),
+  list: (projectId?: string, sort: MediaSort = 'created_at_desc') => {
+    const params = new URLSearchParams()
+    if (projectId) params.set('project_id', projectId)
+    params.set('sort', sort)
+    return get<MediaFile[]>(`/media?${params}`)
+  },
   get: (id: string) => get<MediaFile>(`/media/${id}`),
   scan: (projectId: string, directory: string) =>
     post<{ result: string; counts: Record<string, number> }>('/media/scan', {
@@ -17,6 +23,7 @@ export const mediaApi = {
     }),
   reprocess: (mediaId: string) =>
     post<{ reprocessing: boolean; task_id: string }>(`/media/${mediaId}/reprocess`),
+  remove: (mediaId: string) => del(`/media/${mediaId}`),
   transcript: (mediaId: string) => get<Utterance[]>(`/media/${mediaId}/transcript`),
   summary: (mediaId: string) => get<MediaSummary>(`/media/${mediaId}/summary`),
 }

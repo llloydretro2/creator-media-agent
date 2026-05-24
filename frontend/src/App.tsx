@@ -5,6 +5,7 @@ import { Layout } from './components/Layout'
 import { LibraryPage } from './pages/LibraryPage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
 import { SpeakersPage } from './pages/SpeakersPage'
+import { SpeakerDetailPage } from './pages/SpeakerDetailPage'
 import { TasksPage } from './pages/TasksPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SearchPage } from './pages/SearchPage'
@@ -45,6 +46,7 @@ export default function App() {
               <Route path="search" element={<SearchPage />} />
               <Route path="media/:mediaId" element={<MediaDetailPage />} />
               <Route path="speakers" element={<SpeakersPage />} />
+              <Route path="speakers/:speakerId" element={<SpeakerDetailPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>

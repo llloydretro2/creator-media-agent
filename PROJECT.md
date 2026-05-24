@@ -2275,6 +2275,75 @@ Implementation summary:
 
 ---
 
+### Phase 8 — Library Filtering, Data Management & Speaker Detail
+
+Goal: improve day-to-day usability. Users now have a working pipeline but no way to filter/sort a large library, delete mistakes, fix incorrect LLM-extracted interactions, or view a single speaker's full archive profile.
+
+**Scope:**
+
+1. **Library status filter chips + sort** — All / Processing / Completed / Failed chips with counts; sort by Added / Duration / Clip Score; client-side for chips, backend `sort` param for clip score ordering
+2. **`GET /api/media` sort parameter** — `?sort=created_at_desc|created_at_asc|duration_desc|clip_score_desc`; clip score sort is a LEFT JOIN to `media_summaries`
+3. **`DELETE /api/media/{media_id}`** — cascade-delete utterances, interaction_events, media_summaries, speaker_appearances, processing_tasks, then the media row; speaker records untouched
+4. **Interaction edit + delete** — `PATCH /api/interactions/{id}` (topic, summary, tone, clip_worthy_score); `DELETE /api/interactions/{id}`; edit modal + delete confirm in MediaDetailPage Interactions tab
+5. **Speaker detail page `/speakers/:speakerId`** — profile header (name, role, stats), appearances list (file name + speaking time, click → MediaDetailPage), related interactions (filter by participant name), inline notes editor; speaker name in SpeakersPage becomes a Link
+
+**Backend changes:**
+
+`api/routes_media.py` — `list_media()` gains `sort: str = "created_at_desc"` query param with LEFT JOIN for clip_score; new `DELETE /{media_id}` endpoint with ordered cascade
+
+`api/routes_interactions.py` — new `PATCH /{interaction_id}` with `InteractionUpdate` schema (topic, summary, tone, clip_worthy_score all optional); new `DELETE /{interaction_id}` returning 204
+
+**Frontend changes:**
+
+`api/media.ts` — `list(projectId?, sort?)` updated; `remove(id)` added
+
+`api/interactions.ts` — `update(id, patch)` added; `remove(id)` added
+
+`types/index.ts` — `InteractionUpdate` interface
+
+`pages/LibraryPage.tsx` — status chips with counts + sort dropdown + per-row delete (hover icon → confirm dialog)
+
+`pages/MediaDetailPage.tsx` — InteractionCard gets edit icon (opens EditInteractionModal) + delete icon with confirm; optimistic cache removal on delete
+
+`pages/SpeakerDetailPage.tsx` — new page
+
+`pages/SpeakersPage.tsx` — speaker name becomes `<Link to={/speakers/${id}}>`
+
+`App.tsx` — add `<Route path="speakers/:speakerId" element={<SpeakerDetailPage />} />`
+
+**Implementation order:**
+
+1. `routes_media.py` — sort param + DELETE endpoint
+2. `routes_interactions.py` — PATCH + DELETE
+3. `api/media.ts` + `api/interactions.ts` — new methods
+4. `types/index.ts` — InteractionUpdate
+5. `LibraryPage.tsx` — chips + sort + delete
+6. `MediaDetailPage.tsx` — interaction edit + delete
+7. `SpeakerDetailPage.tsx` (new) + `App.tsx`
+8. `SpeakersPage.tsx` — names → Links
+
+**Intentionally deferred:**
+- LLM-generated speaker biography (new prompt + pipeline stage → Phase 9)
+- Speaker split / unmerge
+- Date range filter
+- SQLite FTS5
+- Dark mode
+
+**Phase 8 complete when:**
+
+```
+LibraryPage → "Failed" chip → only failed files shown with count badge
+LibraryPage → sort "Clip Score" → ordered by clip_worthy_score DESC
+LibraryPage → hover row → trash icon → confirm dialog → file removed from list
+MediaDetailPage Interactions → Edit icon → modal → change summary → Save → card updates
+MediaDetailPage Interactions → Delete icon → confirm → card removed from list
+SpeakersPage → click speaker name → /speakers/:id detail page
+Detail page → appearances list with file names → click → MediaDetailPage
+Detail page → edit notes → Save → PATCH /api/speakers/:id succeeds
+```
+
+---
+
 ## 23. Coding Agent Instructions
 
 When implementing this project, follow these rules:

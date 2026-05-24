@@ -24,6 +24,10 @@ export function patch<T>(path: string, body?: unknown) {
   return request<T>(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined })
 }
 
-export function del<T>(path: string) {
-  return request<T>(path, { method: 'DELETE' })
+export async function del(path: string): Promise<void> {
+  const res = await fetch(`${BASE}${path}`, { method: 'DELETE' })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(`${res.status} ${res.statusText}: ${text}`)
+  }
 }

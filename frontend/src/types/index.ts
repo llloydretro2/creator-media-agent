@@ -41,17 +41,23 @@ export interface Speaker {
   role: SpeakerRole
   is_host: boolean
   user_named: boolean
+  notes: string | null
+  appearance_count: number
+  total_speaking_time: number
   created_at: string
   updated_at: string
 }
 
 export interface SpeakerAppearance {
   appearance_id: string
-  speaker_id: string
-  media_id: string
-  local_speaker_label: string
-  utterance_count: number
-  total_speaking_time: number
+  speaker_id: string | null
+  media_id: string | null
+  local_speaker_label: string | null
+  speaking_time: number | null
+  match_confidence: number | null
+  match_method: string | null
+  confirmed_by_user: number
+  created_at: string | null
 }
 
 export interface Utterance {
@@ -129,6 +135,13 @@ export interface InteractionEvent {
   evidence_text: string | null
   clip_worthy_score: number | null
   created_at: string | null
+}
+
+export interface InteractionUpdate {
+  topic?: string
+  summary?: string
+  tone?: string
+  clip_worthy_score?: number
 }
 
 export interface AppSettings {

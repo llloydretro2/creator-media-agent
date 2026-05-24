@@ -1,13 +1,13 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RefreshCw, FileText, BarChart2, Zap, Download } from 'lucide-react'
+import { ArrowLeft, RefreshCw, FileText, BarChart2, Zap, Download, Pencil, Trash2 } from 'lucide-react'
 import { mediaApi } from '../api/media'
 import { speakersApi } from '../api/speakers'
 import { interactionsApi } from '../api/interactions'
 import { exportUrl } from '../api/search'
 import { StatusBadge } from '../components/StatusBadge'
-import type { Utterance, InteractionEvent } from '../types'
+import type { Utterance, InteractionEvent, InteractionUpdate } from '../types'
 
 function formatTime(secs: number | null) {
   if (secs === null) return '0:00'
@@ -42,7 +42,110 @@ const INTERACTION_TYPE_COLORS: Record<string, string> = {
   hype_moment: 'bg-amber-50 text-amber-700',
 }
 
+const TONE_OPTIONS = ['positive', 'neutral', 'negative', 'tense', 'playful']
+
 type Tab = 'transcript' | 'summary' | 'interactions'
+
+function EditInteractionModal({
+  event,
+  onClose,
+}: {
+  event: InteractionEvent
+  onClose: () => void
+}) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState<InteractionUpdate>({
+    topic: event.topic ?? '',
+    summary: event.summary ?? '',
+    tone: event.tone ?? '',
+    clip_worthy_score: event.clip_worthy_score ?? undefined,
+  })
+
+  const mut = useMutation({
+    mutationFn: () => interactionsApi.update(event.interaction_id, {
+      topic: form.topic || undefined,
+      summary: form.summary || undefined,
+      tone: form.tone || undefined,
+      clip_worthy_score: form.clip_worthy_score,
+    }),
+    onSuccess: (updated) => {
+      qc.setQueryData<InteractionEvent[]>(
+        ['interactions', event.media_id],
+        (prev = []) => prev.map(e => e.interaction_id === updated.interaction_id ? updated : e),
+      )
+      onClose()
+    },
+  })
+
+  const inputCls = 'w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500'
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+      <div className="bg-white rounded-lg shadow-lg p-6 w-[28rem] space-y-4">
+        <h3 className="font-semibold">Edit Interaction</h3>
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">Topic</label>
+            <input
+              value={form.topic ?? ''}
+              onChange={e => setForm(f => ({ ...f, topic: e.target.value }))}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">Summary</label>
+            <textarea
+              rows={3}
+              value={form.summary ?? ''}
+              onChange={e => setForm(f => ({ ...f, summary: e.target.value }))}
+              className={inputCls}
+            />
+          </div>
+          <div className="flex gap-3">
+            <div className="flex-1">
+              <label className="text-xs text-gray-500 mb-1 block">Tone</label>
+              <select
+                value={form.tone ?? ''}
+                onChange={e => setForm(f => ({ ...f, tone: e.target.value }))}
+                className={inputCls}
+              >
+                <option value="">—</option>
+                {TONE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+            <div className="w-28">
+              <label className="text-xs text-gray-500 mb-1 block">Clip Score (0–10)</label>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                value={form.clip_worthy_score ?? ''}
+                onChange={e => setForm(f => ({ ...f, clip_worthy_score: e.target.value ? parseFloat(e.target.value) : undefined }))}
+                className={inputCls}
+              />
+            </div>
+          </div>
+        </div>
+        {mut.isError && (
+          <p className="text-sm text-red-600">{(mut.error as Error).message}</p>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <button onClick={onClose} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
+            Cancel
+          </button>
+          <button
+            onClick={() => mut.mutate()}
+            disabled={mut.isPending}
+            className="px-4 py-2 text-sm rounded-md bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function MediaDetailPage() {
   const { mediaId } = useParams<{ mediaId: string }>()
@@ -51,6 +154,7 @@ export function MediaDetailPage() {
   const [tab, setTab] = useState<Tab>(() =>
     searchParams.get('tab') === 'interactions' ? 'interactions' : 'transcript'
   )
+  const [editingInteraction, setEditingInteraction] = useState<InteractionEvent | null>(null)
   const utteranceRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
   const { data: media } = useQuery({
@@ -97,6 +201,16 @@ export function MediaDetailPage() {
     },
   })
 
+  const deleteInteractionMut = useMutation({
+    mutationFn: (id: string) => interactionsApi.remove(id),
+    onSuccess: (_, id) => {
+      qc.setQueryData<InteractionEvent[]>(
+        ['interactions', mediaId],
+        (prev = []) => prev.filter(e => e.interaction_id !== id),
+      )
+    },
+  })
+
   const speakerMap = Object.fromEntries(speakers.map(s => [s.speaker_id, s.display_name]))
 
   function speakerLabel(u: Utterance) {
@@ -116,7 +230,6 @@ export function MediaDetailPage() {
     }, 80)
   }, [])
 
-  // Jump to highlighted utterance from search results (?highlight=utteranceId)
   useEffect(() => {
     const highlightId = searchParams.get('highlight')
     if (highlightId && transcript.length > 0) {
@@ -134,6 +247,10 @@ export function MediaDetailPage() {
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
+      {editingInteraction && (
+        <EditInteractionModal event={editingInteraction} onClose={() => setEditingInteraction(null)} />
+      )}
+
       <div className="flex items-center gap-3">
         <Link to="/library" className="text-gray-400 hover:text-gray-700">
           <ArrowLeft className="h-5 w-5" />
@@ -283,7 +400,14 @@ export function MediaDetailPage() {
           </div>
 
           {interactions.map((ev: InteractionEvent) => (
-            <InteractionCard key={ev.interaction_id} event={ev} onJump={jumpToUtterance} />
+            <InteractionCard
+              key={ev.interaction_id}
+              event={ev}
+              onJump={jumpToUtterance}
+              onEdit={() => setEditingInteraction(ev)}
+              onDelete={() => deleteInteractionMut.mutate(ev.interaction_id)}
+              deleting={deleteInteractionMut.isPending && deleteInteractionMut.variables === ev.interaction_id}
+            />
           ))}
         </div>
       )}
@@ -294,10 +418,17 @@ export function MediaDetailPage() {
 function InteractionCard({
   event,
   onJump,
+  onEdit,
+  onDelete,
+  deleting,
 }: {
   event: InteractionEvent
   onJump: (uttId: string) => void
+  onEdit: () => void
+  onDelete: () => void
+  deleting: boolean
 }) {
+  const [confirmDel, setConfirmDel] = useState(false)
   const typeLabel = INTERACTION_TYPE_LABELS[event.interaction_type ?? ''] ?? event.interaction_type
   const typeColor = INTERACTION_TYPE_COLORS[event.interaction_type ?? ''] ?? 'bg-gray-100 text-gray-700'
   const clipScore = event.clip_worthy_score !== null
@@ -305,7 +436,7 @@ function InteractionCard({
     : null
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
+    <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3 group">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${typeColor}`}>
@@ -320,11 +451,47 @@ function InteractionCard({
             </span>
           )}
         </div>
-        {clipScore && (
-          <span className="flex-shrink-0 text-xs text-amber-600 font-medium whitespace-nowrap">
-            clip {clipScore}/10
-          </span>
-        )}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {clipScore && (
+            <span className="text-xs text-amber-600 font-medium whitespace-nowrap">
+              clip {clipScore}/10
+            </span>
+          )}
+          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button
+              onClick={onEdit}
+              title="Edit"
+              className="p-1 text-gray-400 hover:text-gray-700 rounded"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            {confirmDel ? (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => { onDelete(); setConfirmDel(false) }}
+                  disabled={deleting}
+                  className="px-2 py-0.5 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  Confirm
+                </button>
+                <button
+                  onClick={() => setConfirmDel(false)}
+                  className="px-2 py-0.5 text-xs rounded border border-gray-300 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmDel(true)}
+                title="Delete"
+                className="p-1 text-gray-400 hover:text-red-600 rounded"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {event.topic && (

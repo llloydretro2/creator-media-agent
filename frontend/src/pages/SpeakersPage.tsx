@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Star, Users, GitMerge } from 'lucide-react'
 import { speakersApi } from '../api/speakers'
@@ -169,7 +170,12 @@ export function SpeakersPage() {
                 <tr key={s.speaker_id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">{s.display_name}</span>
+                      <Link
+                        to={`/speakers/${s.speaker_id}`}
+                        className="text-sm font-medium text-violet-700 hover:underline"
+                      >
+                        {s.display_name}
+                      </Link>
                       {s.user_named && (
                         <span className="text-xs text-violet-500" title="User-named">✦</span>
                       )}
