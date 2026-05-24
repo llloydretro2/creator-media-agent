@@ -25,8 +25,46 @@ class StubLLMProvider(LLMProvider):
         }
 
     def extract_interactions(self, payload: dict) -> dict:
-        # TODO Phase 5
-        return {"interactions": []}
+        return {
+            "interactions": [
+                {
+                    "interaction_type": "joke_reaction",
+                    "start_time": 42.0,
+                    "end_time": 68.0,
+                    "participants": ["未知说话人 A", "未知说话人 B"],
+                    "topic": "操作失误引发的调侃",
+                    "tone": "lighthearted",
+                    "summary": "说话人A操作出现失误，说话人B随即进行了轻松的吐槽，双方笑声不断。",
+                    "evidence_text": "说话人B: 你这个操作是什么鬼？",
+                    "evidence_utterance_ids": [],
+                    "clip_worthy_score": 0.78,
+                },
+                {
+                    "interaction_type": "question_answer",
+                    "start_time": 95.0,
+                    "end_time": 120.0,
+                    "participants": ["未知说话人 A", "未知说话人 B"],
+                    "topic": "战术路线讨论",
+                    "tone": "sincere",
+                    "summary": "说话人B询问接下来的战术方向，说话人A给出了详细的路线建议。",
+                    "evidence_text": "说话人B: 我们接下来去哪？说话人A: 先打野区再推塔。",
+                    "evidence_utterance_ids": [],
+                    "clip_worthy_score": 0.35,
+                },
+                {
+                    "interaction_type": "hype_moment",
+                    "start_time": 180.0,
+                    "end_time": 195.0,
+                    "participants": ["未知说话人 A"],
+                    "topic": "精彩击杀庆祝",
+                    "tone": "excited",
+                    "summary": "说话人A完成一次精彩操作后情绪高涨，大声庆祝。",
+                    "evidence_text": "说话人A: 啊！我太强了！这波操作绝了！",
+                    "evidence_utterance_ids": [],
+                    "clip_worthy_score": 0.91,
+                },
+            ]
+        }
 
     def generate_titles(self, payload: dict) -> dict:
         # TODO Phase 5

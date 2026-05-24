@@ -5,6 +5,7 @@ export type MediaStatus =
   | 'diarized'
   | 'speaker_matched'
   | 'summarized'
+  | 'interactions_extracted'
   | 'completed'
   | 'failed'
 
@@ -94,6 +95,22 @@ export interface ProcessingTask {
   updated_at: string
   started_at: string | null
   completed_at: string | null
+}
+
+export interface InteractionEvent {
+  interaction_id: string
+  media_id: string | null
+  start_time: number | null
+  end_time: number | null
+  participants: string[]
+  interaction_type: string | null
+  topic: string | null
+  tone: string | null
+  summary: string | null
+  evidence_utterance_ids: string[]
+  evidence_text: string | null
+  clip_worthy_score: number | null
+  created_at: string | null
 }
 
 export interface AppSettings {

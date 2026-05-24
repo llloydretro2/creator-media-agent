@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Star, Users } from 'lucide-react'
+import { Pencil, Star, Users, GitMerge } from 'lucide-react'
 import { speakersApi } from '../api/speakers'
 import type { Speaker, SpeakerRole } from '../types'
 
@@ -10,13 +10,7 @@ const ROLE_LABELS: Record<SpeakerRole, string> = {
   unknown: 'Unknown',
 }
 
-function EditNameModal({
-  speaker,
-  onClose,
-}: {
-  speaker: Speaker
-  onClose: () => void
-}) {
+function EditNameModal({ speaker, onClose }: { speaker: Speaker; onClose: () => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState(speaker.display_name)
 
@@ -56,9 +50,72 @@ function EditNameModal({
   )
 }
 
+function MergeModal({
+  source,
+  speakers,
+  onClose,
+}: {
+  source: Speaker
+  speakers: Speaker[]
+  onClose: () => void
+}) {
+  const qc = useQueryClient()
+  const [targetId, setTargetId] = useState('')
+  const others = speakers.filter(s => s.speaker_id !== source.speaker_id)
+  const targetName = others.find(s => s.speaker_id === targetId)?.display_name
+
+  const mut = useMutation({
+    mutationFn: () => speakersApi.merge(source.speaker_id, targetId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['speakers'] })
+      onClose()
+    },
+  })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+      <div className="bg-white rounded-lg shadow-lg p-6 w-96 space-y-4">
+        <h3 className="font-semibold">Merge Speaker</h3>
+        <p className="text-sm text-gray-600">
+          Merge <span className="font-medium">{source.display_name}</span> into another speaker.
+          All utterances and appearances will be reassigned. This cannot be undone.
+        </p>
+        <select
+          value={targetId}
+          onChange={e => setTargetId(e.target.value)}
+          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+        >
+          <option value="">Select target speaker…</option>
+          {others.map(s => (
+            <option key={s.speaker_id} value={s.speaker_id}>{s.display_name}</option>
+          ))}
+        </select>
+        {targetId && (
+          <p className="text-xs text-red-600 bg-red-50 rounded p-2">
+            "{source.display_name}" will be deleted and all its data merged into "{targetName}".
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
+            Cancel
+          </button>
+          <button
+            onClick={() => mut.mutate()}
+            disabled={mut.isPending || !targetId}
+            className="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            {mut.isPending ? 'Merging…' : 'Merge'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function SpeakersPage() {
   const qc = useQueryClient()
   const [editing, setEditing] = useState<Speaker | null>(null)
+  const [merging, setMerging] = useState<Speaker | null>(null)
 
   const { data: speakers = [], isLoading } = useQuery({
     queryKey: ['speakers'],
@@ -81,6 +138,14 @@ export function SpeakersPage() {
   return (
     <div className="p-6 space-y-6">
       {editing && <EditNameModal speaker={editing} onClose={() => setEditing(null)} />}
+      {merging && (
+        <MergeModal
+          source={merging}
+          speakers={speakers}
+          onClose={() => setMerging(null)}
+        />
+      )}
+
       <h1 className="text-xl font-semibold">Speaker Archive</h1>
 
       {speakers.length === 0 ? (
@@ -131,13 +196,23 @@ export function SpeakersPage() {
                     </button>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => setEditing(s)}
-                      className="text-gray-400 hover:text-gray-700"
-                      title="Rename"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => setMerging(s)}
+                        className="text-gray-400 hover:text-gray-700"
+                        title="Merge into another speaker"
+                        disabled={speakers.length < 2}
+                      >
+                        <GitMerge className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => setEditing(s)}
+                        className="text-gray-400 hover:text-gray-700"
+                        title="Rename"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -2,7 +2,8 @@
 Processing pipeline for a single media file.
 
 Stages (in order, resumable):
-  scanned → audio_extracted → transcribed → diarized → speaker_matched → summarized → completed
+  scanned → audio_extracted → transcribed → diarized → speaker_matched
+  → summarized → interactions_extracted → completed
 
 Media status reflects the LAST SUCCESSFULLY COMPLETED stage.
 On retry the pipeline reads media.status and skips already-completed stages.
@@ -16,6 +17,7 @@ from ..services.transcriber import transcribe_media
 from ..services.diarizer import diarize_media
 from ..services.speaker_matcher import match_speakers
 from ..services.summarizer import summarize_media
+from ..services.interaction_extractor import extract_interactions
 from ..providers.factory import get_asr_provider, get_diarization_provider, get_llm_provider
 from ..config import settings
 from .task_manager import start_task, update_progress, complete_task, fail_task
@@ -91,6 +93,17 @@ def _process_media(db, media: MediaFile, task_id: str) -> None:
             db.commit()
 
         _run_stage(db, media, task_id, 0.93, "summarizing", do_summarize)
+
+    # --- Stage: interaction extraction ---
+    if media.status == "summarized":
+        def do_extract_interactions():
+            llm = get_llm_provider()
+            extract_interactions(db, media, llm)
+            media.status = "interactions_extracted"
+            media.error_message = None
+            db.commit()
+
+        _run_stage(db, media, task_id, 0.97, "extracting_interactions", do_extract_interactions)
 
     # --- Done ---
     media.status = "completed"
