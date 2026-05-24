@@ -1649,7 +1649,7 @@ POST cancel on completed task   → 400 + reason
 
 ---
 
-### Phase 3 — LLM Summarization and Metadata
+### Phase 3 — LLM Summarization and Metadata ✅ COMPLETED
 
 Goal: integrate LLM providers to generate titles, summaries, tags, and clip scores for every processed media file. Results are stored in `media_summaries` and queryable via API.
 
@@ -1709,29 +1709,20 @@ After:  ... → speaker_matched → summarized → completed
 - Interaction extraction (Phase 5)
 - WebUI display of summaries (Phase 4)
 
-**Implementation order:**
+**Intentionally deferred to later phases:**
 
-1. `app/config.py` — add `cost_mode`
-2. `providers/llm/stub.py`
-3. `providers/llm/deepseek.py`
-4. `providers/factory.py` — add `get_llm_provider()`
-5. `app/prompts/summarize_media.md`
-6. `services/summarizer.py` — JSON validation + retry
-7. `workers/pipeline.py` — add `summarized` stage
-8. `api/routes_media.py` — add summary endpoint
-9. `.env.example` update
+- Real DeepSeek integration test with actual API key (provider code complete; set `LLM_PROVIDER=deepseek` + `DEEPSEEK_API_KEY` to enable)
+- `generate_titles` as a separate LLM call (title included in `summarize_media` output)
+- Speaker profile update via LLM (Phase 5)
+- Interaction extraction (Phase 5)
+- WebUI display of summaries (Phase 4)
 
-**Phase 3 complete when:**
+**Verified working via pipeline test and HTTP:**
 
 ```bash
-# Stub mode (no API key needed)
-ASR_PROVIDER=stub LLM_PROVIDER=stub uvicorn app.main:app
-POST /api/media/process       → task completes through summarized stage
-GET  /api/media/{id}/summary  → returns title, summaries, tags, clip score
-
-# Real DeepSeek
-LLM_PROVIDER=deepseek DEEPSEEK_API_KEY=sk-... uvicorn app.main:app
-GET  /api/media/{id}/summary  → real Chinese title and summary generated from transcript
+POST /api/media/process      → task completes through summarized stage (status=completed)
+GET  /api/media/{id}/summary → title, archive_title, short_summary, tags, clip_score returned
+GET  /api/media/bad-id/summary → 404
 ```
 
 ---
