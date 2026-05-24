@@ -18,8 +18,12 @@ class Settings(BaseSettings):
     deepseek_model: str = "deepseek-chat"
 
     asr_provider: str = "local_faster_whisper"
-    asr_model: str = "small"
+    asr_model: str = "medium"
+    asr_device: str = "cpu"
+    asr_compute_type: str = "int8"
     default_language: str = "auto"
+
+    diarization_provider: str = "single_speaker"
 
     media_root: str = "./media"
     cache_audio: bool = True
