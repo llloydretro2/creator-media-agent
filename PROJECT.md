@@ -2257,6 +2257,22 @@ python start.py
 → ~/Library/Application Support/StreamArchiveAgent/archive.db created on macOS
 ```
 
+**Phase 7 status: COMPLETE**
+
+Implementation summary:
+
+- `backend/app/config.py` — `_default_data_dir()` returns platform-specific path (`~/Library/Application Support/StreamArchiveAgent` on macOS, `%APPDATA%/StreamArchiveAgent` on Windows, `~/.local/share/StreamArchiveAgent` on Linux); `resolved_database_url` property auto-derives `sqlite:///…/archive.db` when `DATABASE_URL` is unset
+- `backend/app/database.py` — engine creation uses `settings.resolved_database_url` instead of bare `settings.database_url`
+- `backend/app/main.py` — localhost-only HTTP middleware (rejects non-loopback IPs when `APP_ENV=production`); FastAPI mounts `frontend/dist/` as `StaticFiles(html=True)` after all API routes; version bumped to 0.3.0
+- `backend/app/api/routes_settings.py` — `GET /api/settings` returns full config (API key masked as `llm_key_configured: bool`); `PATCH /api/settings` writes fields to `.env` via `dotenv.set_key()` and hot-updates the settings singleton in-place; `requires_restart` list returned for ASR model/device/compute fields; `POST /api/settings/test-llm-provider` and `test-asr-provider`
+- `frontend/src/types/index.ts` — `AppSettings`, `SettingsUpdate`, `SettingsSaveResult` (extends `AppSettings` with `requires_restart: string[]`)
+- `frontend/src/api/settings.ts` — `patch()` + `testLlm()` + `testAsr()`
+- `frontend/src/pages/SettingsPage.tsx` — full editable form with `Field` layout component; password input for API key (write-only); amber `requires_restart` warning banner; `useEffect` to populate form from server data
+- `frontend/src/pages/SetupPage.tsx` — 3-step wizard (create project → configure LLM with inline test → scan directory with skip option); `StepIndicator` component
+- `frontend/src/App.tsx` — `SetupGuard` component auto-redirects to `/setup` when projects list is empty; `/setup` route lives outside `Layout`
+- `start.py` (project root) — builds frontend (`npm run build`), starts uvicorn at `127.0.0.1:{port}`, opens browser; `--dev` flag sets `APP_ENV=development`; `--no-build` skips frontend build
+- Verified: platform data dir resolves correctly on macOS, static file mount present, frontend build 320 KB JS zero TypeScript errors
+
 ---
 
 ## 23. Coding Agent Instructions
