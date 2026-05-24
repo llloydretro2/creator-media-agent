@@ -2059,6 +2059,25 @@ Click "Jump to timestamp" → Transcript tab scrolls to matching utterance
 SpeakersPage → "Merge into…" → select target → confirm → speakers consolidated
 ```
 
+**Phase 5 status: COMPLETE**
+
+Completed implementation:
+
+- `backend/app/prompts/extract_interactions.md` — LLM prompt with per-line utterance_id annotation in transcript so evidence IDs are grounded in real data
+- `backend/app/services/interaction_extractor.py` — builds ID-annotated transcript, calls LLM, validates with `InteractionOutput` Pydantic schema, resolves participant display names to speaker_ids, idempotent write (delete + insert); skips silently if no utterances
+- `backend/app/providers/llm/stub.py` — 3 realistic fake interaction events (joke_reaction, question_answer, hype_moment) with topics, tones, and clip scores; used for pipeline testing without API key
+- `backend/app/providers/llm/deepseek.py` — `extract_interactions()` implemented with same `_chat()` + `_parse_json()` + repair-retry pattern as `summarize_media()`
+- `backend/app/workers/pipeline.py` — `interactions_extracted` stage added at progress 0.97 between `summarized` and `completed`; pipeline fully resumable at this stage
+- `backend/app/api/routes_interactions.py` — `GET /api/interactions?media_id=`, `GET /api/interactions/media/{id}`, `POST /api/interactions/media/{id}/extract` (on-demand, resets to `summarized` and re-queues pipeline)
+- `backend/app/main.py` — interactions router registered
+- `frontend/src/types/index.ts` — `interactions_extracted` added to `MediaStatus`; `InteractionEvent` interface with `participants` and `evidence_utterance_ids` as `string[]`
+- `frontend/src/components/StatusBadge.tsx` — `interactions_extracted` → teal colour
+- `frontend/src/api/interactions.ts` — `list()` and `extract()` typed fetch functions
+- `frontend/src/pages/MediaDetailPage.tsx` — Interactions tab: 10-type colour-coded cards, clip score, topic/tone, evidence blockquote, "跳转到时间点" buttons (switches to Transcript tab, scrolls utterance into view, amber highlight animation)
+- `frontend/src/pages/SpeakersPage.tsx` — MergeModal with target dropdown, red irreversibility warning, confirm → `POST /api/speakers/:id/merge`; GitMerge icon button per speaker row
+
+End-to-end verified: stub pipeline writes 3 interaction events with correct speaker_id resolution for a media file with utterances.
+
 ---
 
 ### Phase 6 — Search and Export
