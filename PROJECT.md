@@ -2187,15 +2187,75 @@ Production build: 309 KB JS, 23 KB CSS, zero TypeScript errors.
 
 ### Phase 7 — Desktop App Preparation
 
-Goal: prepare for packaging as a local desktop app.
+Goal: turn the prototype into a deliverable local tool. Single-process startup, writable settings UI, first-run onboarding, platform data directory, and localhost-only security hardening.
 
-Implement:
+**Scope:**
 
-- Localhost-only backend mode (reject non-loopback connections in production)
-- Stable app data directory (`~/Library/Application Support/StreamArchiveAgent` or equivalent)
-- Backend startup/shutdown lifecycle hooks
-- Directory picker integration via desktop shell
-- Tauri or Electron wrapper (evaluated at this stage)
+1. **Platform data directory** — default `APP_DATA_DIR` resolved per OS (`~/Library/Application Support/StreamArchiveAgent` on macOS, `~/.local/share/StreamArchiveAgent` on Linux, `%APPDATA%/StreamArchiveAgent` on Windows); `APP_DATA_DIR` env var still overrides
+2. **Localhost-only middleware** — when `APP_ENV=production`, reject requests from non-loopback IPs with 403
+3. **`PATCH /api/settings`** — write selected fields to `.env` via `python-dotenv`, hot-update `settings` singleton for immediate effect; `requires_restart` list returned for fields that need a restart (asr_model, asr_device, asr_compute_type)
+4. **Single-server mode** — FastAPI mounts `frontend/dist/` as static files after all API routes; production needs only one process
+5. **Launcher script** — `start.py` at project root: builds frontend, starts uvicorn on 127.0.0.1:8000, opens browser
+6. **Settings UI → editable form** — provider dropdowns, API key password input, model/url fields, cost_mode/language selects, Save button, `requires_restart` warning banner
+7. **First-run onboarding** — 3-step wizard page (`/setup`): create project → configure LLM (with inline test) → scan directory; auto-shown when no projects exist
+
+**Deferred:**
+- Tauri / Electron packaging (Python runtime bundling requires separate evaluation)
+- Windows-specific testing
+- `faster-whisper` model hot-reload without restart
+
+**Backend changes:**
+
+`config.py` — `_default_data_dir()` function; `resolved_database_url` property; `app_data_dir` uses `Field(default_factory=_default_data_dir)`
+
+`database.py` — use `settings.resolved_database_url`
+
+`pyproject.toml` — add explicit `python-dotenv` dependency
+
+`main.py` — localhost-only HTTP middleware; static file mount at `/` after API routes
+
+`api/routes_settings.py` — `PATCH /api/settings` with `SettingsUpdate` schema; writes to .env + updates singleton; returns settings + `requires_restart: list[str]`
+
+**Frontend changes:**
+
+`types/index.ts` — `SettingsUpdate` interface
+
+`api/settings.ts` — `patch(data)` method
+
+`pages/SettingsPage.tsx` — full editable form replacing read-only rows
+
+`pages/SetupPage.tsx` — 3-step wizard (new page)
+
+`App.tsx` — redirect to `/setup` when projects list is empty
+
+**`start.py`** — cross-platform launcher script at project root
+
+**Implementation order:**
+
+1. `config.py` + `database.py` — platform data dir
+2. `pyproject.toml` — python-dotenv dep
+3. `main.py` — localhost-only middleware
+4. `routes_settings.py` — PATCH /api/settings
+5. `main.py` — static file mount
+6. `start.py` — launcher
+7. Frontend `types/index.ts` + `api/settings.ts`
+8. Frontend `pages/SettingsPage.tsx` — editable form
+9. Frontend `pages/SetupPage.tsx` — wizard
+10. Frontend `App.tsx` — redirect logic
+11. End-to-end: `python start.py` → browser opens → setup wizard → settings save
+
+**Phase 7 complete when:**
+
+```
+python start.py
+→ builds frontend → starts uvicorn at 127.0.0.1:8000 → opens browser
+→ no projects: auto-redirect to /setup wizard
+→ wizard completes: project created, LLM tested, directory scanned
+→ Settings page: edit API key / model / cost_mode → Save → test-llm uses new key
+→ requires_restart warning shown for asr_model changes
+→ APP_ENV=production: non-loopback request returns 403
+→ ~/Library/Application Support/StreamArchiveAgent/archive.db created on macOS
+```
 
 ---
 
