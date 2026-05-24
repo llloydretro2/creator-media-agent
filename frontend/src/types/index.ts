@@ -31,8 +31,15 @@ export interface MediaFile {
   file_hash: string | null
   status: MediaStatus
   error_message: string | null
+  user_notes: string | null
   created_at: string
   updated_at: string
+}
+
+export interface SplitResult {
+  split: boolean
+  new_speaker: Speaker
+  original_speaker: Speaker
 }
 
 export interface SpeakerProfile {

@@ -18,6 +18,7 @@ class MediaFile(Base):
     language_summary: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str | None] = mapped_column(String, default="pending", index=True)
     error_message: Mapped[str | None] = mapped_column(Text)
+    user_notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[str | None] = mapped_column(String)
     processed_at: Mapped[str | None] = mapped_column(String)
     updated_at: Mapped[str | None] = mapped_column(String)

@@ -235,3 +235,88 @@ def merge_speakers(body: MergeBody, db: Session = Depends(get_db)):
     db.refresh(target)
 
     return {"merged": True, "target_speaker": SpeakerOut.model_validate(target)}
+
+
+class SplitBody(BaseModel):
+    appearance_ids: list[str]
+
+
+@router.post("/{speaker_id}/split")
+def split_speaker(speaker_id: str, body: SplitBody, db: Session = Depends(get_db)):
+    """
+    Split selected appearances out of a speaker into a new unnamed speaker.
+    Utterances in those media files are re-assigned to the new speaker.
+    """
+    original = db.query(Speaker).filter_by(speaker_id=speaker_id).first()
+    if not original:
+        raise HTTPException(status_code=404, detail="Speaker not found")
+    if not body.appearance_ids:
+        raise HTTPException(status_code=400, detail="No appearance_ids provided")
+
+    appearances = (
+        db.query(SpeakerAppearance)
+        .filter(
+            SpeakerAppearance.appearance_id.in_(body.appearance_ids),
+            SpeakerAppearance.speaker_id == speaker_id,
+        )
+        .all()
+    )
+    if not appearances:
+        raise HTTPException(status_code=404, detail="No matching appearances found for this speaker")
+
+    # Create the new speaker
+    new_speaker = Speaker(
+        speaker_id=str(uuid.uuid4()),
+        project_id=original.project_id,
+        display_name="未知说话人 [split]",
+        role="unknown",
+        appearance_count=0,
+        total_speaking_time=0.0,
+        is_host=0,
+        user_named=0,
+        confirmed_by_user=0,
+        created_at=_now(),
+        updated_at=_now(),
+    )
+    db.add(new_speaker)
+    db.flush()  # get new_speaker.speaker_id
+
+    moved_time = 0.0
+    for app in appearances:
+        media_id = app.media_id
+        # Re-assign utterances scoped to this media file
+        db.query(Utterance).filter(
+            Utterance.speaker_id == speaker_id,
+            Utterance.media_id == media_id,
+        ).update({"speaker_id": new_speaker.speaker_id})
+
+        app.speaker_id = new_speaker.speaker_id
+        moved_time += app.speaking_time or 0.0
+        new_speaker.appearance_count += 1
+        new_speaker.total_speaking_time += app.speaking_time or 0.0
+
+    # Update original speaker stats
+    original.appearance_count = max(0, original.appearance_count - len(appearances))
+    original.total_speaking_time = max(0.0, original.total_speaking_time - moved_time)
+    original.updated_at = _now()
+
+    # Record in merge history as a split operation
+    record = SpeakerMergeHistory(
+        merge_id=str(uuid.uuid4()),
+        source_speaker_id=speaker_id,
+        target_speaker_id=new_speaker.speaker_id,
+        method="user_split",
+        confidence=1.0,
+        created_at=_now(),
+        created_by="user",
+        note=f"Split {len(appearances)} appearance(s) from {original.display_name}",
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(new_speaker)
+
+    return {
+        "split": True,
+        "new_speaker": SpeakerOut.model_validate(new_speaker),
+        "original_speaker": SpeakerOut.model_validate(original),
+    }

@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RefreshCw, FileText, BarChart2, Zap, Download, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, RefreshCw, RotateCcw, FileText, BarChart2, Zap, Download, Pencil, Trash2 } from 'lucide-react'
 import { mediaApi } from '../api/media'
 import { speakersApi } from '../api/speakers'
 import { interactionsApi } from '../api/interactions'
@@ -156,6 +156,8 @@ export function MediaDetailPage() {
   )
   const [editingInteraction, setEditingInteraction] = useState<InteractionEvent | null>(null)
   const utteranceRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const notesInitialized = useRef(false)
+  const [notes, setNotes] = useState('')
 
   const { data: media } = useQuery({
     queryKey: ['media', mediaId],
@@ -211,6 +213,16 @@ export function MediaDetailPage() {
     },
   })
 
+  const resummarizeMut = useMutation({
+    mutationFn: () => mediaApi.resummarize(mediaId!),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['media', mediaId] }),
+  })
+
+  const updateNotesMut = useMutation({
+    mutationFn: (n: string) => mediaApi.updateNotes(mediaId!, n),
+    onSuccess: (updated) => qc.setQueryData(['media', mediaId], updated),
+  })
+
   const speakerMap = Object.fromEntries(speakers.map(s => [s.speaker_id, s.display_name]))
 
   function speakerLabel(u: Utterance) {
@@ -237,6 +249,13 @@ export function MediaDetailPage() {
     }
   }, [searchParams, transcript.length, jumpToUtterance])
 
+  useEffect(() => {
+    if (media && !notesInitialized.current) {
+      setNotes(media.user_notes ?? '')
+      notesInitialized.current = true
+    }
+  }, [media])
+
   if (!media) return <div className="p-6 text-sm text-gray-500">Loading…</div>
 
   const tabs: { key: Tab; icon: React.ReactNode; label: string }[] = [
@@ -260,6 +279,15 @@ export function MediaDetailPage() {
           <p className="text-xs text-gray-500 truncate">{media.file_path}</p>
         </div>
         <StatusBadge status={media.status} />
+        <button
+          onClick={() => resummarizeMut.mutate()}
+          disabled={resummarizeMut.isPending || !['speaker_matched', 'summarized', 'interactions_extracted', 'completed', 'failed'].includes(media.status)}
+          title="Re-run summarization without redoing ASR"
+          className="flex items-center gap-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Re-summarize
+        </button>
         <button
           onClick={() => reprocessMut.mutate()}
           disabled={reprocessMut.isPending}
@@ -411,6 +439,23 @@ export function MediaDetailPage() {
           ))}
         </div>
       )}
+
+      <div className="border-t border-gray-200 pt-4">
+        <label className="text-xs font-medium text-gray-500 block mb-1.5">Notes</label>
+        <textarea
+          rows={3}
+          value={notes}
+          onChange={e => setNotes(e.target.value)}
+          onBlur={() => {
+            if (notes !== (media.user_notes ?? '')) updateNotesMut.mutate(notes)
+          }}
+          placeholder="Add notes about this media file…"
+          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 resize-none"
+        />
+        {updateNotesMut.isPending && (
+          <p className="text-xs text-gray-400 mt-1">Saving…</p>
+        )}
+      </div>
     </div>
   )
 }

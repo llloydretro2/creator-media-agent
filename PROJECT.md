@@ -2470,6 +2470,88 @@ Implementation summary:
 
 ---
 
+### Phase 10 — Selective Reprocess + Speaker Split + Media Notes
+
+Goal: fill three operational gaps that cause friction in daily use — re-running only the LLM summarization stage without redoing transcription, splitting an incorrectly merged speaker, and attaching personal notes to media files.
+
+**Scope:**
+
+1. **Re-summarize** — `POST /api/media/{id}/re-summarize` resets status to `speaker_matched` and clears existing summaries and interactions, then runs pipeline from summarize stage; Summary tab in MediaDetailPage gains a "Re-summarize" button distinct from full "Reprocess"
+2. **Speaker split** — `POST /api/speakers/{id}/split` takes a list of `appearance_ids`, creates a new unnamed speaker, moves those appearances + their utterances (scoped to the relevant media files), updates stats on both speakers, logs a `user_split` entry in `speaker_merge_history`; SpeakerDetailPage gets a "Select to split" toggle mode with checkboxes per appearance row and a split confirm dialog that navigates to the new speaker on success
+3. **Media user notes** — new `user_notes TEXT` column on `media_files` (ALTER TABLE migration); `PATCH /api/media/{id}` sets the field; MediaDetailPage shows a notes section at the bottom with auto-save on blur
+
+**Backend changes:**
+
+`models/media.py` — add `user_notes: Mapped[str | None]`
+
+`database.py` — `_apply_migrations()` gains `ALTER TABLE media_files ADD COLUMN user_notes TEXT`
+
+`api/routes_media.py` — `POST /{id}/re-summarize` (reset to speaker_matched, delete old summaries/interactions, queue task); `PATCH /{id}` with `MediaUpdate` schema (user_notes field)
+
+`api/routes_speakers.py` — `POST /{id}/split` with `SplitBody` schema; cascades utterance re-assignment per media file; records split in speaker_merge_history
+
+**Frontend changes:**
+
+`types/index.ts` — `MediaFile` gains `user_notes: string | null`; `SplitResult` interface
+
+`api/media.ts` — `resummarize(id)`; `updateNotes(id, notes)`
+
+`api/speakers.ts` — `split(speakerId, appearanceIds)`
+
+`pages/MediaDetailPage.tsx` — "Re-summarize" button in Summary tab header; Notes section at page bottom (textarea + auto-save on blur)
+
+`pages/SpeakerDetailPage.tsx` — "Select to split" toggle; per-row checkboxes; split confirm dialog; navigate to new speaker on success
+
+**Implementation order:**
+
+1. `models/media.py` + `database.py` — user_notes column + migration
+2. `api/routes_media.py` — PATCH user_notes + POST re-summarize
+3. `api/routes_speakers.py` — POST split
+4. `types/index.ts` + `api/media.ts` + `api/speakers.ts`
+5. `pages/MediaDetailPage.tsx` — Re-summarize button + Notes section
+6. `pages/SpeakerDetailPage.tsx` — split select mode + dialog
+
+**Intentionally deferred:**
+- LLM cross-file speaker matching suggestions (Phase 11)
+- SQLite FTS5 / search filters (Phase 12)
+- Desktop packaging (Phase 13)
+
+**Remaining phases after 10:**
+- Phase 11 — LLM cross-file speaker match suggestions (auto-detect probable duplicates, SpeakersPage "Suggested Merges" panel)
+- Phase 12 — Search enhancements + media favorites (FTS5, speaker/date/tag filters, is_favorite field)
+- Phase 13 — Desktop packaging (PyInstaller or Tauri evaluation, single-binary distribution)
+
+**Phase 10 complete when:**
+
+```
+MediaDetailPage Summary tab → "Re-summarize" button → spinner → summary refreshes
+GET /api/media/:id → status cycles through speaker_matched → summarized → completed
+MediaDetailPage bottom → Notes textarea → type text → blur → auto-saved
+GET /api/media/:id → user_notes field has value
+
+SpeakerDetailPage → "Select to split" → checkboxes appear on appearance rows
+Select 1+ rows → "Split N appearances" button appears
+Confirm → new speaker created → navigated to new speaker detail page
+Original speaker appearance_count decremented correctly
+```
+
+**Phase 10 status: COMPLETE**
+
+Implementation summary:
+
+- `backend/app/models/media.py` — new `user_notes: Mapped[str | None]` Text column
+- `backend/app/database.py` — `_apply_migrations()` gains `ALTER TABLE media_files ADD COLUMN user_notes TEXT` (idempotent, try/except OperationalError)
+- `backend/app/api/routes_media.py` — `PATCH /api/media/{id}` with `MediaUpdate` schema (user_notes); `POST /api/media/{id}/re-summarize` checks eligible status set, deletes existing MediaSummary + InteractionEvent rows, resets status to `speaker_matched`, queues pipeline task
+- `backend/app/api/routes_speakers.py` — `POST /api/speakers/{id}/split` with `SplitBody` schema; creates new unnamed Speaker, re-assigns utterances per media_id, moves appearances, updates both speakers' stats, records `user_split` entry in `speaker_merge_history`; returns `{split, new_speaker, original_speaker}`
+- `frontend/src/types/index.ts` — `MediaFile` gains `user_notes: string | null`; `SplitResult` interface added
+- `frontend/src/api/media.ts` — `resummarize(id)` and `updateNotes(id, notes)` methods added
+- `frontend/src/api/speakers.ts` — `split(speakerId, appearanceIds)` method added; `merge()` endpoint corrected to `POST /api/speakers/merge` with proper body schema
+- `frontend/src/pages/MediaDetailPage.tsx` — "Re-summarize" button in header (disabled unless status is eligible); Notes textarea at page bottom with auto-save on blur via `updateNotesMut`; notes state initialized from `media.user_notes` on first load
+- `frontend/src/pages/SpeakerDetailPage.tsx` — "Select to split" toggle enables per-row checkboxes in appearances list; selected rows highlighted; "Split selected (N)" button → confirm/cancel inline → `splitMut` → navigate to new speaker on success; only shown when appearance count > 1
+- Build verified: zero TypeScript errors
+
+---
+
 ## 23. Coding Agent Instructions
 
 When implementing this project, follow these rules:

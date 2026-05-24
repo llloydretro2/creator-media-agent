@@ -1,4 +1,4 @@
-import { get, post, del } from './client'
+import { get, post, patch, del } from './client'
 import type { MediaFile, Utterance, MediaSummary } from '../types'
 
 export type MediaSort = 'created_at_desc' | 'created_at_asc' | 'duration_desc' | 'clip_score_desc'
@@ -24,6 +24,10 @@ export const mediaApi = {
     }),
   reprocess: (mediaId: string) =>
     post<{ reprocessing: boolean; task_id: string }>(`/media/${mediaId}/reprocess`),
+  resummarize: (mediaId: string) =>
+    post<{ resummarizing: boolean; task_id: string }>(`/media/${mediaId}/re-summarize`),
+  updateNotes: (mediaId: string, notes: string) =>
+    patch<MediaFile>(`/media/${mediaId}`, { user_notes: notes }),
   remove: (mediaId: string) => del(`/media/${mediaId}`),
   transcript: (mediaId: string) => get<Utterance[]>(`/media/${mediaId}/transcript`),
   summary: (mediaId: string) => get<MediaSummary>(`/media/${mediaId}/summary`),

@@ -1,5 +1,5 @@
 import { get, post, patch } from './client'
-import type { Speaker, SpeakerAppearance, SpeakerRole } from '../types'
+import type { Speaker, SpeakerAppearance, SpeakerRole, SplitResult } from '../types'
 
 export const speakersApi = {
   list: () => get<Speaker[]>('/speakers'),
@@ -14,7 +14,12 @@ export const speakersApi = {
   appearances: (id: string) =>
     get<SpeakerAppearance[]>(`/speakers/${id}/appearances`),
   merge: (sourceId: string, targetId: string) =>
-    post<{ merged: boolean }>(`/speakers/${sourceId}/merge`, { target_id: targetId }),
+    post<{ merged: boolean; target_speaker: Speaker }>('/speakers/merge', {
+      source_speaker_id: sourceId,
+      target_speaker_id: targetId,
+    }),
+  split: (speakerId: string, appearanceIds: string[]) =>
+    post<SplitResult>(`/speakers/${speakerId}/split`, { appearance_ids: appearanceIds }),
   generateProfile: (id: string) =>
     post<Speaker>(`/speakers/${id}/generate-profile`),
 }

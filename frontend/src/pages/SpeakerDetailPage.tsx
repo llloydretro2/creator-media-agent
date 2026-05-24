@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Star, Pencil, Check, X, Sparkles, Loader } from 'lucide-react'
+import { ArrowLeft, Star, Pencil, Check, X, Sparkles, Loader, Scissors } from 'lucide-react'
 import { speakersApi } from '../api/speakers'
 import { mediaApi } from '../api/media'
 import { interactionsApi } from '../api/interactions'
@@ -41,6 +41,9 @@ export function SpeakerDetailPage() {
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [notesInput, setNotesInput] = useState<string | null>(null)
+  const [splitMode, setSplitMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [confirmSplit, setConfirmSplit] = useState(false)
 
   const { data: speaker, isLoading } = useQuery({
     queryKey: ['speaker', speakerId],
@@ -88,6 +91,22 @@ export function SpeakerDetailPage() {
       qc.setQueryData(['speaker', speakerId], updated)
     },
   })
+
+  const splitMut = useMutation({
+    mutationFn: () => speakersApi.split(speakerId!, Array.from(selectedIds)),
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ['speakers'] })
+      navigate(`/speakers/${result.new_speaker.speaker_id}`)
+    },
+  })
+
+  function toggleAppearance(id: string) {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
 
   const parsedProfile = (() => {
     if (!speaker?.ai_profile) return null
@@ -260,17 +279,70 @@ export function SpeakerDetailPage() {
 
       {/* Appearances */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
-          Appearances ({appearances.length})
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
+            Appearances ({appearances.length})
+          </h2>
+          {appearances.length > 1 && (
+            <div className="flex items-center gap-2">
+              {splitMode && selectedIds.size > 0 && (
+                confirmSplit ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => splitMut.mutate()}
+                      disabled={splitMut.isPending}
+                      className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      Confirm split
+                    </button>
+                    <button
+                      onClick={() => setConfirmSplit(false)}
+                      className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setConfirmSplit(true)}
+                    className="flex items-center gap-1 text-xs text-red-600 hover:text-red-700 font-medium"
+                  >
+                    <Scissors className="h-3.5 w-3.5" />
+                    Split selected ({selectedIds.size})
+                  </button>
+                )
+              )}
+              <button
+                onClick={() => { setSplitMode(!splitMode); setSelectedIds(new Set()); setConfirmSplit(false) }}
+                className={`text-xs ${splitMode ? 'text-gray-500 hover:text-gray-700' : 'text-violet-600 hover:text-violet-700'}`}
+              >
+                {splitMode ? 'Cancel' : 'Select to split'}
+              </button>
+            </div>
+          )}
+        </div>
         {appearances.length === 0 ? (
           <p className="text-sm text-gray-500">No appearances recorded.</p>
         ) : (
           <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
             {appearances.map(a => (
-              <div key={a.appearance_id} className="flex items-center justify-between px-4 py-3">
+              <div
+                key={a.appearance_id}
+                onClick={() => splitMode && toggleAppearance(a.appearance_id)}
+                className={`flex items-center justify-between px-4 py-3 ${splitMode ? 'cursor-pointer hover:bg-gray-50' : ''} ${selectedIds.has(a.appearance_id) ? 'bg-red-50' : ''}`}
+              >
+                {splitMode && (
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(a.appearance_id)}
+                    onChange={() => toggleAppearance(a.appearance_id)}
+                    onClick={e => e.stopPropagation()}
+                    className="mr-3 h-4 w-4 rounded border-gray-300 text-violet-600 flex-shrink-0"
+                  />
+                )}
                 <Link
                   to={`/media/${a.media_id}`}
+                  onClick={e => splitMode && e.preventDefault()}
                   className="text-sm text-violet-700 hover:underline font-medium truncate max-w-xs"
                 >
                   {a.media_id ? (mediaMap[a.media_id] ?? a.media_id) : '—'}

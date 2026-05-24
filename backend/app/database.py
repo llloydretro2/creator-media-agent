@@ -44,6 +44,7 @@ def init_db():
 def _apply_migrations():
     migrations = [
         "ALTER TABLE speakers ADD COLUMN ai_profile TEXT",
+        "ALTER TABLE media_files ADD COLUMN user_notes TEXT",
     ]
     with engine.connect() as conn:
         for stmt in migrations:

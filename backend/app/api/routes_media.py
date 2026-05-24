@@ -30,6 +30,10 @@ class ProcessRequest(BaseModel):
     media_ids: list[str] | None = None  # None = all scanned/failed in project
 
 
+class MediaUpdate(BaseModel):
+    user_notes: str | None = None
+
+
 class UtteranceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -138,6 +142,50 @@ def reprocess_media(
     task = create_task(db, media.project_id or "", "process_media", media_id)
     background_tasks.add_task(run_pipeline, media_id, task.task_id)
     return {"reprocessing": True, "task_id": task.task_id}
+
+
+@router.patch("/{media_id}")
+def update_media(media_id: str, body: MediaUpdate, db: Session = Depends(get_db)):
+    """Update user-editable fields on a media file (currently: user_notes)."""
+    media = db.query(MediaFile).filter_by(media_id=media_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    if body.user_notes is not None:
+        media.user_notes = body.user_notes
+    db.commit()
+    db.refresh(media)
+    return media
+
+
+@router.post("/{media_id}/re-summarize")
+def resummarize_media(
+    media_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Re-run summarization and interaction extraction without redoing ASR/diarization."""
+    media = db.query(MediaFile).filter_by(media_id=media_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+
+    _ELIGIBLE = {"speaker_matched", "summarized", "interactions_extracted", "completed", "failed"}
+    if media.status not in _ELIGIBLE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"File must be at least speaker_matched to re-summarize (current: {media.status})",
+        )
+
+    # Clear stale LLM output so fresh data is written
+    db.query(MediaSummary).filter_by(media_id=media_id).delete()
+    db.query(InteractionEvent).filter_by(media_id=media_id).delete()
+
+    media.status = "speaker_matched"
+    media.error_message = None
+    db.commit()
+
+    task = create_task(db, media.project_id or "", "process_media", media_id)
+    background_tasks.add_task(run_pipeline, media_id, task.task_id)
+    return {"resummarizing": True, "task_id": task.task_id}
 
 
 @router.delete("/{media_id}", status_code=204)
