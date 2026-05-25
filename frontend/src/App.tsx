@@ -12,6 +12,7 @@ import { SearchPage } from './pages/SearchPage'
 import { SetupPage } from './pages/SetupPage'
 import { HighlightsPage } from './pages/HighlightsPage'
 import { projectsApi } from './api/projects'
+import { LangProvider } from './i18n'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000, retry: 1 } },
@@ -37,6 +38,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <QueryClientProvider client={qc}>
+      <LangProvider>
       <BrowserRouter>
         <SetupGuard>
           <Routes>
@@ -55,6 +57,7 @@ export default function App() {
           </Routes>
         </SetupGuard>
       </BrowserRouter>
+      </LangProvider>
     </QueryClientProvider>
   )
 }

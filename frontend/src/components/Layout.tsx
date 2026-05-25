@@ -1,17 +1,20 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { Film, Users, CheckSquare, Settings, Archive, Search, Sparkles } from 'lucide-react'
 import clsx from 'clsx'
-
-const NAV = [
-  { to: '/library', icon: Film, label: 'Library' },
-  { to: '/highlights', icon: Sparkles, label: 'Highlights' },
-  { to: '/search', icon: Search, label: 'Search' },
-  { to: '/speakers', icon: Users, label: 'Speakers' },
-  { to: '/tasks', icon: CheckSquare, label: 'Tasks' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
-]
+import { useLang } from '../i18n'
 
 export function Layout() {
+  const { t, lang, toggle } = useLang()
+
+  const NAV = [
+    { to: '/library',    icon: Film,        label: t('nav.library') },
+    { to: '/highlights', icon: Sparkles,    label: t('nav.highlights') },
+    { to: '/search',     icon: Search,      label: t('nav.search') },
+    { to: '/speakers',   icon: Users,       label: t('nav.speakers') },
+    { to: '/tasks',      icon: CheckSquare, label: t('nav.tasks') },
+    { to: '/settings',   icon: Settings,    label: t('nav.settings') },
+  ]
+
   return (
     <div className="flex h-screen bg-gray-50 text-gray-900">
       <aside className="flex w-56 flex-col border-r border-gray-200 bg-white">
@@ -38,6 +41,16 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <div className="p-3 border-t border-gray-100">
+          <button
+            onClick={toggle}
+            className="w-full flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 transition-colors"
+            title={lang === 'zh' ? 'Switch to English' : '切换为中文'}
+          >
+            <span className="text-base leading-none">{lang === 'zh' ? '🌐' : '🌐'}</span>
+            {lang === 'zh' ? 'English' : '中文'}
+          </button>
+        </div>
       </aside>
       <main className="flex-1 overflow-auto">
         <Outlet />

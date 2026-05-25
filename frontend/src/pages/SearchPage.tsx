@@ -4,24 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, FileText, Film, Users, Zap } from 'lucide-react'
 import { searchApi } from '../api/search'
 import { speakersApi } from '../api/speakers'
+import { useLang } from '../i18n'
 import type { SearchResult, SearchResultType } from '../types'
 
 type TypeFilter = 'all' | SearchResultType
-
-const TYPE_CHIPS: { key: TypeFilter; label: string; icon: React.ReactNode }[] = [
-  { key: 'all', label: 'All', icon: null },
-  { key: 'transcript', label: 'Transcript', icon: <FileText className="h-3.5 w-3.5" /> },
-  { key: 'media', label: 'Media', icon: <Film className="h-3.5 w-3.5" /> },
-  { key: 'speaker', label: 'Speaker', icon: <Users className="h-3.5 w-3.5" /> },
-  { key: 'interaction', label: 'Interaction', icon: <Zap className="h-3.5 w-3.5" /> },
-]
-
-const CATEGORY_META: Record<SearchResultType, { label: string; icon: React.ReactNode; color: string }> = {
-  transcript: { label: 'Transcript', icon: <FileText className="h-3.5 w-3.5" />, color: 'text-indigo-600' },
-  media: { label: 'Media', icon: <Film className="h-3.5 w-3.5" />, color: 'text-violet-600' },
-  speaker: { label: 'Speaker', icon: <Users className="h-3.5 w-3.5" />, color: 'text-blue-600' },
-  interaction: { label: 'Interaction', icon: <Zap className="h-3.5 w-3.5" />, color: 'text-amber-600' },
-}
 
 function highlight(text: string, q: string) {
   if (!q || q.length < 2) return <>{text}</>
@@ -41,12 +27,28 @@ function highlight(text: string, q: string) {
 }
 
 export function SearchPage() {
+  const { t } = useLang()
   const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [speakerId, setSpeakerId] = useState<string>('')
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const CATEGORY_META: Record<SearchResultType, { label: string; icon: React.ReactNode; color: string }> = {
+    transcript:  { label: t('search.transcript'),  icon: <FileText className="h-3.5 w-3.5" />, color: 'text-indigo-600' },
+    media:       { label: t('search.media'),       icon: <Film className="h-3.5 w-3.5" />,     color: 'text-violet-600' },
+    speaker:     { label: t('search.speaker'),     icon: <Users className="h-3.5 w-3.5" />,    color: 'text-blue-600' },
+    interaction: { label: t('search.interaction'), icon: <Zap className="h-3.5 w-3.5" />,     color: 'text-amber-600' },
+  }
+
+  const TYPE_CHIPS: { key: TypeFilter; label: string; icon: React.ReactNode }[] = [
+    { key: 'all',         label: t('search.all'),         icon: null },
+    { key: 'transcript',  label: t('search.transcript'),  icon: <FileText className="h-3.5 w-3.5" /> },
+    { key: 'media',       label: t('search.media'),       icon: <Film className="h-3.5 w-3.5" /> },
+    { key: 'speaker',     label: t('search.speaker'),     icon: <Users className="h-3.5 w-3.5" /> },
+    { key: 'interaction', label: t('search.interaction'), icon: <Zap className="h-3.5 w-3.5" /> },
+  ]
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -74,7 +76,6 @@ export function SearchPage() {
     enabled: typeFilter === 'transcript',
   })
 
-  // Count results per type from the current result set (client-side for chip badges)
   const countByType = (type: SearchResultType) =>
     (data?.results ?? []).filter(r => r.type === type).length
 
@@ -110,7 +111,7 @@ export function SearchPage() {
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
-      <h1 className="text-xl font-semibold">Search</h1>
+      <h1 className="text-xl font-semibold">{t('search.title')}</h1>
 
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -118,7 +119,7 @@ export function SearchPage() {
           autoFocus
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="搜索转录文本、文件名、说话人、互动话题…"
+          placeholder={t('search.placeholder')}
           className="w-full rounded-lg border border-gray-300 pl-9 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
         />
         {isFetching && (
@@ -156,7 +157,7 @@ export function SearchPage() {
             onChange={e => setSpeakerId(e.target.value)}
             className="rounded-full border border-gray-300 px-3 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500"
           >
-            <option value="">All speakers</option>
+            <option value="">{t('search.allSpeakers')}</option>
             {speakers.map(s => (
               <option key={s.speaker_id} value={s.speaker_id}>{s.display_name}</option>
             ))}
@@ -165,11 +166,13 @@ export function SearchPage() {
       </div>
 
       {!query && (
-        <p className="text-sm text-gray-400">输入至少 2 个字符开始搜索</p>
+        <p className="text-sm text-gray-400">{t('search.hint')}</p>
       )}
 
       {query && data && displayedResults.length === 0 && !isFetching && (
-        <p className="text-sm text-gray-500">没有找到与 "<strong>{query}</strong>" 相关的内容</p>
+        <p className="text-sm text-gray-500">
+          {t('search.noResults')} "<strong>{query}</strong>"{t('search.noResultsEnd')}
+        </p>
       )}
 
       {data && displayedResults.length > 0 && (

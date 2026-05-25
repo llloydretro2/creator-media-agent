@@ -7,6 +7,7 @@ import { speakersApi } from '../api/speakers'
 import { interactionsApi } from '../api/interactions'
 import { exportUrl } from '../api/search'
 import { StatusBadge } from '../components/StatusBadge'
+import { useLang } from '../i18n'
 import type { Utterance, InteractionEvent, InteractionUpdate } from '../types'
 
 function formatTime(secs: number | null) {
@@ -53,6 +54,7 @@ function EditInteractionModal({
   event: InteractionEvent
   onClose: () => void
 }) {
+  const { t } = useLang()
   const qc = useQueryClient()
   const [form, setForm] = useState<InteractionUpdate>({
     topic: event.topic ?? '',
@@ -82,10 +84,10 @@ function EditInteractionModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
       <div className="bg-white rounded-lg shadow-lg p-6 w-[28rem] space-y-4">
-        <h3 className="font-semibold">Edit Interaction</h3>
+        <h3 className="font-semibold">{t('media.editInteraction')}</h3>
         <div className="space-y-3">
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">Topic</label>
+            <label className="text-xs text-gray-500 mb-1 block">{t('media.topic')}</label>
             <input
               value={form.topic ?? ''}
               onChange={e => setForm(f => ({ ...f, topic: e.target.value }))}
@@ -93,7 +95,7 @@ function EditInteractionModal({
             />
           </div>
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">Summary</label>
+            <label className="text-xs text-gray-500 mb-1 block">{t('media.summary')}</label>
             <textarea
               rows={3}
               value={form.summary ?? ''}
@@ -103,7 +105,7 @@ function EditInteractionModal({
           </div>
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="text-xs text-gray-500 mb-1 block">Tone</label>
+              <label className="text-xs text-gray-500 mb-1 block">{t('media.tone')}</label>
               <select
                 value={form.tone ?? ''}
                 onChange={e => setForm(f => ({ ...f, tone: e.target.value }))}
@@ -114,7 +116,7 @@ function EditInteractionModal({
               </select>
             </div>
             <div className="w-28">
-              <label className="text-xs text-gray-500 mb-1 block">Clip Score (0–10)</label>
+              <label className="text-xs text-gray-500 mb-1 block">{t('media.clipScoreInput')}</label>
               <input
                 type="number"
                 min={0}
@@ -132,14 +134,14 @@ function EditInteractionModal({
         )}
         <div className="flex justify-end gap-2 pt-1">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             onClick={() => mut.mutate()}
             disabled={mut.isPending}
             className="px-4 py-2 text-sm rounded-md bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
           >
-            Save
+            {t('common.save')}
           </button>
         </div>
       </div>
@@ -256,12 +258,14 @@ export function MediaDetailPage() {
     }
   }, [media])
 
-  if (!media) return <div className="p-6 text-sm text-gray-500">Loading…</div>
+  const { t } = useLang()
+
+  if (!media) return <div className="p-6 text-sm text-gray-500">{t('common.loading')}</div>
 
   const tabs: { key: Tab; icon: React.ReactNode; label: string }[] = [
-    { key: 'transcript', icon: <FileText className="h-4 w-4" />, label: 'Transcript' },
-    { key: 'summary', icon: <BarChart2 className="h-4 w-4" />, label: 'Summary' },
-    { key: 'interactions', icon: <Zap className="h-4 w-4" />, label: `Interactions${interactions.length > 0 ? ` (${interactions.length})` : ''}` },
+    { key: 'transcript',   icon: <FileText className="h-4 w-4" />, label: t('media.tabTranscript') },
+    { key: 'summary',      icon: <BarChart2 className="h-4 w-4" />, label: t('media.tabSummary') },
+    { key: 'interactions', icon: <Zap className="h-4 w-4" />, label: `${t('media.tabInteractions')}${interactions.length > 0 ? ` (${interactions.length})` : ''}` },
   ]
 
   return (
@@ -282,11 +286,11 @@ export function MediaDetailPage() {
         <button
           onClick={() => resummarizeMut.mutate()}
           disabled={resummarizeMut.isPending || !['speaker_matched', 'summarized', 'interactions_extracted', 'completed', 'failed'].includes(media.status)}
-          title="Re-run summarization without redoing ASR"
+          title={t('media.resummarize')}
           className="flex items-center gap-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
         >
           <RotateCcw className="h-4 w-4" />
-          Re-summarize
+          {t('media.resummarize')}
         </button>
         <button
           onClick={() => reprocessMut.mutate()}
@@ -294,7 +298,7 @@ export function MediaDetailPage() {
           className="flex items-center gap-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw className="h-4 w-4" />
-          Reprocess
+          {t('common.reprocess')}
         </button>
       </div>
 
@@ -340,7 +344,7 @@ export function MediaDetailPage() {
           )}
           <div className="space-y-0.5">
           {transcript.length === 0 ? (
-            <p className="text-sm text-gray-500">No transcript yet.</p>
+            <p className="text-sm text-gray-500">{t('common.noTranscript')}</p>
           ) : (
             transcript.map((u: Utterance) => (
               <div
@@ -373,12 +377,12 @@ export function MediaDetailPage() {
                 className="flex items-center gap-1.5 rounded border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50"
               >
                 <Download className="h-3 w-3" />
-                Markdown
+                {t('media.markdown')}
               </a>
             </div>
           )}
           {!summary ? (
-            <p className="text-sm text-gray-500">No summary yet.</p>
+            <p className="text-sm text-gray-500">{t('common.noSummary')}</p>
           ) : (
             <>
               {summary.title && <h2 className="text-lg font-semibold">{summary.title}</h2>}
@@ -401,7 +405,7 @@ export function MediaDetailPage() {
               )}
               {summary.clip_worthy_score !== null && (
                 <p className="text-xs text-gray-500">
-                  Clip score: {(summary.clip_worthy_score * 10).toFixed(1)}/10 — {summary.clip_worthy_reason}
+                  {t('media.clipScore')}: {(summary.clip_worthy_score * 10).toFixed(1)}/10 — {summary.clip_worthy_reason}
                 </p>
               )}
             </>
@@ -414,8 +418,8 @@ export function MediaDetailPage() {
           <div className="flex items-center justify-between">
             <p className="text-sm text-gray-500">
               {interactions.length === 0
-                ? 'No interactions extracted yet.'
-                : `${interactions.length} interaction event${interactions.length !== 1 ? 's' : ''} found.`}
+                ? t('media.noInteractions')
+                : `${interactions.length} ${t('media.interactionCount')}`}
             </p>
             <button
               onClick={() => extractMut.mutate()}
@@ -423,7 +427,7 @@ export function MediaDetailPage() {
               className="flex items-center gap-2 rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
             >
               <Zap className="h-4 w-4" />
-              {extractMut.isPending ? 'Extracting…' : 'Re-extract'}
+              {extractMut.isPending ? t('media.extracting') : t('media.reextract')}
             </button>
           </div>
 
@@ -441,7 +445,7 @@ export function MediaDetailPage() {
       )}
 
       <div className="border-t border-gray-200 pt-4">
-        <label className="text-xs font-medium text-gray-500 block mb-1.5">Notes</label>
+        <label className="text-xs font-medium text-gray-500 block mb-1.5">{t('media.notes')}</label>
         <textarea
           rows={3}
           value={notes}
@@ -449,11 +453,11 @@ export function MediaDetailPage() {
           onBlur={() => {
             if (notes !== (media.user_notes ?? '')) updateNotesMut.mutate(notes)
           }}
-          placeholder="Add notes about this media file…"
+          placeholder={t('media.notesPlaceholder')}
           className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 resize-none"
         />
         {updateNotesMut.isPending && (
-          <p className="text-xs text-gray-400 mt-1">Saving…</p>
+          <p className="text-xs text-gray-400 mt-1">{t('common.saving')}</p>
         )}
       </div>
     </div>
@@ -473,6 +477,7 @@ function InteractionCard({
   onDelete: () => void
   deleting: boolean
 }) {
+  const { t } = useLang()
   const [confirmDel, setConfirmDel] = useState(false)
   const typeLabel = INTERACTION_TYPE_LABELS[event.interaction_type ?? ''] ?? event.interaction_type
   const typeColor = INTERACTION_TYPE_COLORS[event.interaction_type ?? ''] ?? 'bg-gray-100 text-gray-700'
@@ -499,7 +504,7 @@ function InteractionCard({
         <div className="flex items-center gap-2 flex-shrink-0">
           {clipScore && (
             <span className="text-xs text-amber-600 font-medium whitespace-nowrap">
-              clip {clipScore}/10
+              {t('media.clipScore')} {clipScore}/10
             </span>
           )}
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -517,13 +522,13 @@ function InteractionCard({
                   disabled={deleting}
                   className="px-2 py-0.5 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                 >
-                  Confirm
+                  {t('common.confirm')}
                 </button>
                 <button
                   onClick={() => setConfirmDel(false)}
                   className="px-2 py-0.5 text-xs rounded border border-gray-300 hover:bg-gray-50"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               </div>
             ) : (

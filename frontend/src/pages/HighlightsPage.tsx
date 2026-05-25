@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Sparkles, Star } from 'lucide-react'
 import { mediaApi } from '../api/media'
+import { useLang } from '../i18n'
 import type { MediaFile } from '../types'
 
 function ScoreBadge({ score }: { score: number }) {
@@ -25,6 +26,7 @@ function parseTags(raw: string | null): string[] {
 }
 
 export function HighlightsPage() {
+  const { t, lang } = useLang()
   const [threshold, setThreshold] = useState(0.6)
 
   const { data: media = [], isLoading } = useQuery({
@@ -37,10 +39,10 @@ export function HighlightsPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Sparkles className="h-5 w-5 text-amber-500" />
-          <h1 className="text-xl font-semibold">Highlights</h1>
+          <h1 className="text-xl font-semibold">{t('highlights.title')}</h1>
         </div>
         <div className="flex items-center gap-3">
-          <label className="text-sm text-gray-500">Min clip score</label>
+          <label className="text-sm text-gray-500">{t('highlights.minScore')}</label>
           <input
             type="range"
             min={0.3}
@@ -57,20 +59,21 @@ export function HighlightsPage() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <p className="text-sm text-gray-500">{t('common.loading')}</p>
       ) : media.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-300 p-16 text-center space-y-2">
           <Sparkles className="mx-auto h-8 w-8 text-gray-300" />
-          <p className="text-sm text-gray-500">
-            No highlights found at this threshold.
-          </p>
-          <p className="text-xs text-gray-400">
-            Process more media files, or lower the clip score slider.
-          </p>
+          <p className="text-sm text-gray-500">{t('highlights.empty')}</p>
+          <p className="text-xs text-gray-400">{t('highlights.emptyHint')}</p>
         </div>
       ) : (
         <>
-          <p className="text-xs text-gray-400">{media.length} file{media.length !== 1 ? 's' : ''} above threshold</p>
+          <p className="text-xs text-gray-400">
+            {lang === 'zh'
+              ? `${media.length} ${t('highlights.above')}`
+              : `${media.length} ${t('highlights.file')}${media.length !== 1 ? 's' : ''} ${t('highlights.above')}`
+            }
+          </p>
           <div className="grid gap-4">
             {media.map((m: MediaFile) => (
               <HighlightCard key={m.media_id} media={m} />
@@ -116,9 +119,9 @@ function HighlightCard({ media }: { media: MediaFile }) {
 
       {tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {tags.map(t => (
-            <span key={t} className="rounded-full bg-gray-100 text-gray-600 px-2 py-0.5 text-xs">
-              {t}
+          {tags.map(tag => (
+            <span key={tag} className="rounded-full bg-gray-100 text-gray-600 px-2 py-0.5 text-xs">
+              {tag}
             </span>
           ))}
         </div>

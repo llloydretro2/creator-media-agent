@@ -1,16 +1,5 @@
 import type { MediaStatus } from '../types'
-
-const STATUS_LABELS: Record<MediaStatus, string> = {
-  scanned: 'Scanned',
-  audio_extracted: 'Audio Extracted',
-  transcribed: 'Transcribed',
-  diarized: 'Diarized',
-  speaker_matched: 'Speakers Matched',
-  summarized: 'Summarized',
-  interactions_extracted: 'Interactions Extracted',
-  completed: 'Completed',
-  failed: 'Failed',
-}
+import { useLang } from '../i18n'
 
 const STATUS_COLORS: Record<MediaStatus, string> = {
   scanned: 'bg-gray-100 text-gray-700',
@@ -25,9 +14,11 @@ const STATUS_COLORS: Record<MediaStatus, string> = {
 }
 
 export function StatusBadge({ status }: { status: MediaStatus }) {
+  const { t } = useLang()
+  const key = `status.${status}` as Parameters<typeof t>[0]
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[status]}`}>
-      {STATUS_LABELS[status]}
+      {t(key)}
     </span>
   )
 }

@@ -5,15 +5,10 @@ import { ArrowLeft, Star, Pencil, Check, X, Sparkles, Loader, Scissors } from 'l
 import { speakersApi } from '../api/speakers'
 import { mediaApi } from '../api/media'
 import { interactionsApi } from '../api/interactions'
+import { useLang } from '../i18n'
 import type { SpeakerProfile, SpeakerRole } from '../types'
 
-const ROLE_LABELS: Record<SpeakerRole, string> = {
-  host: 'Host',
-  guest: 'Guest',
-  unknown: 'Unknown',
-}
-
-const ROLE_COLORS: Record<SpeakerRole, string> = {
+const ROLE_COLORS: Record<SpeakerRole, string> = {  // colors stay static
   host: 'bg-violet-100 text-violet-700',
   guest: 'bg-blue-100 text-blue-700',
   unknown: 'bg-gray-100 text-gray-500',
@@ -115,7 +110,14 @@ export function SpeakerDetailPage() {
 
   const mediaMap = Object.fromEntries(allMedia.map(m => [m.media_id, m.file_name]))
 
-  if (isLoading || !speaker) return <div className="p-6 text-sm text-gray-500">Loading…</div>
+  const { t } = useLang()
+  const ROLE_LABELS: Record<SpeakerRole, string> = {
+    host: t('role.host'),
+    guest: t('role.guest'),
+    unknown: t('role.unknown'),
+  }
+
+  if (isLoading || !speaker) return <div className="p-6 text-sm text-gray-500">{t('common.loading')}</div>
 
   const role = (speaker.role ?? 'unknown') as SpeakerRole
 
@@ -125,7 +127,7 @@ export function SpeakerDetailPage() {
         <button onClick={() => navigate('/speakers')} className="text-gray-400 hover:text-gray-700">
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <span className="text-sm text-gray-400">Speakers</span>
+        <span className="text-sm text-gray-400">{t('speakerDetail.back')}</span>
       </div>
 
       {/* Header */}
@@ -176,11 +178,11 @@ export function SpeakerDetailPage() {
           <div className="flex gap-6 text-center">
             <div>
               <p className="text-2xl font-semibold text-gray-900">{speaker.appearance_count}</p>
-              <p className="text-xs text-gray-500">appearances</p>
+              <p className="text-xs text-gray-500">{t('speakerDetail.appearances')}</p>
             </div>
             <div>
               <p className="text-2xl font-semibold text-gray-900">{formatDuration(speaker.total_speaking_time)}</p>
-              <p className="text-xs text-gray-500">speaking time</p>
+              <p className="text-xs text-gray-500">{t('speakerDetail.speakingTime')}</p>
             </div>
           </div>
         </div>
@@ -188,13 +190,13 @@ export function SpeakerDetailPage() {
         {/* Notes */}
         <div className="pt-2 border-t border-gray-100">
           <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-medium text-gray-500">Notes</label>
+            <label className="text-xs font-medium text-gray-500">{t('speakerDetail.notes')}</label>
             {notesInput === null && (
               <button
                 onClick={() => setNotesInput(speaker.notes ?? '')}
                 className="text-xs text-violet-600 hover:underline"
               >
-                Edit
+                {t('common.edit')}
               </button>
             )}
           </div>
@@ -204,7 +206,7 @@ export function SpeakerDetailPage() {
                 rows={3}
                 value={notesInput}
                 onChange={e => setNotesInput(e.target.value)}
-                placeholder="Add notes about this speaker…"
+                placeholder={t('speakerDetail.notesPh')}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
               <div className="flex gap-2 justify-end">
@@ -212,20 +214,20 @@ export function SpeakerDetailPage() {
                   onClick={() => setNotesInput(null)}
                   className="px-3 py-1 text-sm rounded border border-gray-300 hover:bg-gray-50"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   onClick={() => notesMut.mutate(notesInput)}
                   disabled={notesMut.isPending}
                   className="px-3 py-1 text-sm rounded bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
                 >
-                  Save
+                  {t('common.save')}
                 </button>
               </div>
             </div>
           ) : (
             <p className="text-sm text-gray-600">
-              {speaker.notes || <span className="text-gray-400 italic">No notes yet.</span>}
+              {speaker.notes || <span className="text-gray-400 italic">{t('speakerDetail.noNotes')}</span>}
             </p>
           )}
         </div>
@@ -234,7 +236,7 @@ export function SpeakerDetailPage() {
       {/* AI Profile */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">AI Profile</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">{t('speakerDetail.aiProfile')}</h2>
           <button
             onClick={() => profileMut.mutate()}
             disabled={profileMut.isPending}
@@ -243,7 +245,7 @@ export function SpeakerDetailPage() {
             {profileMut.isPending
               ? <Loader className="h-3.5 w-3.5 animate-spin" />
               : <Sparkles className="h-3.5 w-3.5" />}
-            {parsedProfile ? 'Regenerate' : 'Generate AI Profile'}
+            {parsedProfile ? t('speakerDetail.regenerate') : t('speakerDetail.generate')}
           </button>
         </div>
         {profileMut.isError && (
@@ -271,9 +273,7 @@ export function SpeakerDetailPage() {
             )}
           </div>
         ) : !profileMut.isPending && (
-          <p className="text-sm text-gray-400 italic">
-            No profile yet. Click "Generate AI Profile" to analyze this speaker's utterances.
-          </p>
+          <p className="text-sm text-gray-400 italic">{t('speakerDetail.noProfile')}</p>
         )}
       </section>
 
@@ -281,7 +281,7 @@ export function SpeakerDetailPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
-            Appearances ({appearances.length})
+            {t('speakerDetail.appearancesSection')} ({appearances.length})
           </h2>
           {appearances.length > 1 && (
             <div className="flex items-center gap-2">
@@ -293,13 +293,13 @@ export function SpeakerDetailPage() {
                       disabled={splitMut.isPending}
                       className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      Confirm split
+                      {t('speakerDetail.confirmSplit')}
                     </button>
                     <button
                       onClick={() => setConfirmSplit(false)}
                       className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                 ) : (
@@ -308,7 +308,7 @@ export function SpeakerDetailPage() {
                     className="flex items-center gap-1 text-xs text-red-600 hover:text-red-700 font-medium"
                   >
                     <Scissors className="h-3.5 w-3.5" />
-                    Split selected ({selectedIds.size})
+                    {t('speakerDetail.splitSelected')} ({selectedIds.size})
                   </button>
                 )
               )}
@@ -316,13 +316,13 @@ export function SpeakerDetailPage() {
                 onClick={() => { setSplitMode(!splitMode); setSelectedIds(new Set()); setConfirmSplit(false) }}
                 className={`text-xs ${splitMode ? 'text-gray-500 hover:text-gray-700' : 'text-violet-600 hover:text-violet-700'}`}
               >
-                {splitMode ? 'Cancel' : 'Select to split'}
+                {splitMode ? t('common.cancel') : t('speakerDetail.selectToSplit')}
               </button>
             </div>
           )}
         </div>
         {appearances.length === 0 ? (
-          <p className="text-sm text-gray-500">No appearances recorded.</p>
+          <p className="text-sm text-gray-500">{t('speakerDetail.noAppearances')}</p>
         ) : (
           <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
             {appearances.map(a => (
@@ -364,10 +364,10 @@ export function SpeakerDetailPage() {
       {/* Recent interactions */}
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
-          Recent Interactions
+          {t('speakerDetail.recentInteractions')}
         </h2>
         {interactions.length === 0 ? (
-          <p className="text-sm text-gray-500">No interactions found.</p>
+          <p className="text-sm text-gray-500">{t('speakerDetail.noInteractions')}</p>
         ) : (
           <div className="space-y-2">
             {interactions.map(ev => (

@@ -5,13 +5,8 @@ import { Pencil, Star, Users, GitMerge, ChevronDown, ChevronUp, Zap, Check, X } 
 import { speakersApi } from '../api/speakers'
 import { projectsApi } from '../api/projects'
 import { suggestionsApi } from '../api/speakerSuggestions'
+import { useLang } from '../i18n'
 import type { Speaker, SpeakerRole, SpeakerMatchSuggestion } from '../types'
-
-const ROLE_LABELS: Record<SpeakerRole, string> = {
-  host: 'Host',
-  guest: 'Guest',
-  unknown: 'Unknown',
-}
 
 function formatDuration(secs: number) {
   const h = Math.floor(secs / 3600)
@@ -21,26 +16,21 @@ function formatDuration(secs: number) {
 }
 
 function ConfidenceBadge({ value }: { value: number }) {
+  const { t } = useLang()
   const pct = Math.round(value * 100)
   const cls =
-    value >= 0.8
-      ? 'bg-green-50 text-green-700'
-      : value >= 0.65
-      ? 'bg-amber-50 text-amber-700'
-      : 'bg-gray-100 text-gray-500'
+    value >= 0.8 ? 'bg-green-50 text-green-700' :
+    value >= 0.65 ? 'bg-amber-50 text-amber-700' :
+    'bg-gray-100 text-gray-500'
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>
-      {pct}% match
+      {pct}{t('speakers.match')}
     </span>
   )
 }
 
 function SuggestionCard({
-  s,
-  onAccept,
-  onReject,
-  accepting,
-  rejecting,
+  s, onAccept, onReject, accepting, rejecting,
 }: {
   s: SpeakerMatchSuggestion
   onAccept: () => void
@@ -48,6 +38,7 @@ function SuggestionCard({
   accepting: boolean
   rejecting: boolean
 }) {
+  const { t } = useLang()
   const [confirming, setConfirming] = useState(false)
 
   function SpeakerChip({ sp }: { sp: Speaker }) {
@@ -55,7 +46,7 @@ function SuggestionCard({
       <div className="flex-1 min-w-0 rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
         <p className="text-sm font-medium text-gray-900 truncate">{sp.display_name}</p>
         <p className="text-xs text-gray-500">
-          {sp.appearance_count} appearances · {formatDuration(sp.total_speaking_time)}
+          {sp.appearance_count} {t('speakers.appearances')} · {formatDuration(sp.total_speaking_time)}
         </p>
       </div>
     )
@@ -68,31 +59,29 @@ function SuggestionCard({
         <div className="flex-shrink-0 pt-3 text-gray-400 text-sm">↔</div>
         <SpeakerChip sp={s.speaker_b} />
       </div>
-
       <div className="flex items-center gap-2">
         <ConfidenceBadge value={s.confidence} />
         {s.reason && (
           <p className="text-xs text-gray-500 flex-1 min-w-0 truncate">{s.reason}</p>
         )}
       </div>
-
       <div className="flex items-center gap-2 justify-end">
         {confirming ? (
           <>
-            <span className="text-xs text-gray-500 mr-1">Merge into {s.speaker_a.display_name}?</span>
+            <span className="text-xs text-gray-500 mr-1">{t('speakers.confirmMergeInto')} {s.speaker_a.display_name}?</span>
             <button
               onClick={() => { onAccept(); setConfirming(false) }}
               disabled={accepting}
               className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
             >
               <Check className="h-3 w-3" />
-              Confirm
+              {t('common.confirm')}
             </button>
             <button
               onClick={() => setConfirming(false)}
               className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </>
         ) : (
@@ -102,7 +91,7 @@ function SuggestionCard({
               disabled={accepting || rejecting}
               className="flex items-center gap-1 px-3 py-1 text-xs rounded bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
             >
-              Accept Merge
+              {t('speakers.acceptMerge')}
             </button>
             <button
               onClick={onReject}
@@ -110,7 +99,7 @@ function SuggestionCard({
               className="flex items-center gap-1 px-3 py-1 text-xs rounded border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
             >
               <X className="h-3 w-3" />
-              Reject
+              {t('speakers.reject')}
             </button>
           </>
         )}
@@ -120,6 +109,7 @@ function SuggestionCard({
 }
 
 function SuggestedMergesPanel({ projectId }: { projectId: string }) {
+  const { t } = useLang()
   const qc = useQueryClient()
   const [expanded, setExpanded] = useState(true)
 
@@ -164,7 +154,7 @@ function SuggestedMergesPanel({ projectId }: { projectId: string }) {
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 text-violet-500" />
           <span className="text-sm font-medium text-gray-800">
-            Suggested Merges
+            {t('speakers.suggestedMerges')}
             {suggestions.length > 0 && (
               <span className="ml-2 rounded-full bg-violet-100 text-violet-700 px-2 py-0.5 text-xs">
                 {suggestions.length}
@@ -179,7 +169,7 @@ function SuggestedMergesPanel({ projectId }: { projectId: string }) {
             className="flex items-center gap-1.5 px-3 py-1 text-xs rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-50"
           >
             <Zap className="h-3 w-3" />
-            {generateMut.isPending ? 'Queuing…' : 'Run Analysis'}
+            {generateMut.isPending ? t('speakers.queuing') : t('speakers.runAnalysis')}
           </button>
           {expanded ? <ChevronUp className="h-4 w-4 text-gray-400" /> : <ChevronDown className="h-4 w-4 text-gray-400" />}
         </div>
@@ -188,14 +178,10 @@ function SuggestedMergesPanel({ projectId }: { projectId: string }) {
       {expanded && (
         <div className="border-t border-gray-100 p-4 space-y-3">
           {generateMut.isSuccess && (
-            <p className="text-xs text-violet-600">
-              Analysis queued — check Tasks page for progress. Results will appear here when complete.
-            </p>
+            <p className="text-xs text-violet-600">{t('speakers.analysisQueued')}</p>
           )}
           {suggestions.length === 0 ? (
-            <p className="text-sm text-gray-400 italic">
-              No suggestions yet. Click "Run Analysis" to scan for probable duplicate speakers.
-            </p>
+            <p className="text-sm text-gray-400 italic">{t('speakers.noSuggestions')}</p>
           ) : (
             suggestions.map(s => (
               <SuggestionCard
@@ -215,6 +201,7 @@ function SuggestedMergesPanel({ projectId }: { projectId: string }) {
 }
 
 function EditNameModal({ speaker, onClose }: { speaker: Speaker; onClose: () => void }) {
+  const { t } = useLang()
   const qc = useQueryClient()
   const [name, setName] = useState(speaker.display_name)
 
@@ -229,7 +216,7 @@ function EditNameModal({ speaker, onClose }: { speaker: Speaker; onClose: () => 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
       <div className="bg-white rounded-lg shadow-lg p-6 w-80 space-y-4">
-        <h3 className="font-semibold">Rename Speaker</h3>
+        <h3 className="font-semibold">{t('speakers.renameModal')}</h3>
         <input
           value={name}
           onChange={e => setName(e.target.value)}
@@ -239,14 +226,14 @@ function EditNameModal({ speaker, onClose }: { speaker: Speaker; onClose: () => 
         />
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             onClick={() => mut.mutate()}
             disabled={mut.isPending || !name.trim()}
             className="px-4 py-2 text-sm rounded-md bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
           >
-            Save
+            {t('common.save')}
           </button>
         </div>
       </div>
@@ -254,15 +241,8 @@ function EditNameModal({ speaker, onClose }: { speaker: Speaker; onClose: () => 
   )
 }
 
-function MergeModal({
-  source,
-  speakers,
-  onClose,
-}: {
-  source: Speaker
-  speakers: Speaker[]
-  onClose: () => void
-}) {
+function MergeModal({ source, speakers, onClose }: { source: Speaker; speakers: Speaker[]; onClose: () => void }) {
+  const { t } = useLang()
   const qc = useQueryClient()
   const [targetId, setTargetId] = useState('')
   const others = speakers.filter(s => s.speaker_id !== source.speaker_id)
@@ -279,36 +259,35 @@ function MergeModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
       <div className="bg-white rounded-lg shadow-lg p-6 w-96 space-y-4">
-        <h3 className="font-semibold">Merge Speaker</h3>
+        <h3 className="font-semibold">{t('speakers.mergeModal')}</h3>
         <p className="text-sm text-gray-600">
-          Merge <span className="font-medium">{source.display_name}</span> into another speaker.
-          All utterances and appearances will be reassigned. This cannot be undone.
+          {t('speakers.confirmMergeInto')} <span className="font-medium">{source.display_name}</span> → {t('speakers.mergeInto')}. {t('speakers.mergeDesc')}
         </p>
         <select
           value={targetId}
           onChange={e => setTargetId(e.target.value)}
           className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
         >
-          <option value="">Select target speaker…</option>
+          <option value="">{t('speakers.mergeTarget')}</option>
           {others.map(s => (
             <option key={s.speaker_id} value={s.speaker_id}>{s.display_name}</option>
           ))}
         </select>
         {targetId && (
           <p className="text-xs text-red-600 bg-red-50 rounded p-2">
-            "{source.display_name}" will be deleted and all its data merged into "{targetName}".
+            "{source.display_name}" → "{targetName}"
           </p>
         )}
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             onClick={() => mut.mutate()}
             disabled={mut.isPending || !targetId}
             className="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {mut.isPending ? 'Merging…' : 'Merge'}
+            {mut.isPending ? t('speakers.merging') : t('speakers.mergeInto')}
           </button>
         </div>
       </div>
@@ -317,10 +296,17 @@ function MergeModal({
 }
 
 export function SpeakersPage() {
+  const { t } = useLang()
   const qc = useQueryClient()
   const [projectId, setProjectId] = useState('')
   const [editing, setEditing] = useState<Speaker | null>(null)
   const [merging, setMerging] = useState<Speaker | null>(null)
+
+  const ROLE_LABELS: Record<SpeakerRole, string> = {
+    host: t('role.host'),
+    guest: t('role.guest'),
+    unknown: t('role.unknown'),
+  }
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projects'],
@@ -333,8 +319,7 @@ export function SpeakersPage() {
   })
 
   const roleMut = useMutation({
-    mutationFn: ({ id, role }: { id: string; role: SpeakerRole }) =>
-      speakersApi.setRole(id, role),
+    mutationFn: ({ id, role }: { id: string; role: SpeakerRole }) => speakersApi.setRole(id, role),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['speakers', projectId] }),
   })
 
@@ -343,27 +328,21 @@ export function SpeakersPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['speakers', projectId] }),
   })
 
-  if (isLoading) return <div className="p-6 text-sm text-gray-500">Loading…</div>
+  if (isLoading) return <div className="p-6 text-sm text-gray-500">{t('common.loading')}</div>
 
   return (
     <div className="p-6 space-y-6">
       {editing && <EditNameModal speaker={editing} onClose={() => setEditing(null)} />}
-      {merging && (
-        <MergeModal
-          source={merging}
-          speakers={speakers}
-          onClose={() => setMerging(null)}
-        />
-      )}
+      {merging && <MergeModal source={merging} speakers={speakers} onClose={() => setMerging(null)} />}
 
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Speaker Archive</h1>
+        <h1 className="text-xl font-semibold">{t('speakers.title')}</h1>
         <select
           value={projectId}
           onChange={e => setProjectId(e.target.value)}
           className="rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
         >
-          <option value="">All projects</option>
+          <option value="">{t('common.allProjects')}</option>
           {projects.map(p => (
             <option key={p.project_id} value={p.project_id}>{p.name}</option>
           ))}
@@ -375,16 +354,16 @@ export function SpeakersPage() {
       {speakers.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-300 p-12 text-center">
           <Users className="mx-auto h-8 w-8 text-gray-400 mb-2" />
-          <p className="text-sm text-gray-500">No speakers yet. Process media files to discover speakers.</p>
+          <p className="text-sm text-gray-500">{t('speakers.empty')}</p>
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
           <table className="min-w-full divide-y divide-gray-200">
             <thead>
               <tr className="bg-gray-50">
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Host</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('speakers.colName')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('speakers.colRole')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('speakers.colHost')}</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
@@ -393,15 +372,10 @@ export function SpeakersPage() {
                 <tr key={s.speaker_id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <Link
-                        to={`/speakers/${s.speaker_id}`}
-                        className="text-sm font-medium text-violet-700 hover:underline"
-                      >
+                      <Link to={`/speakers/${s.speaker_id}`} className="text-sm font-medium text-violet-700 hover:underline">
                         {s.display_name}
                       </Link>
-                      {s.user_named ? (
-                        <span className="text-xs text-violet-500" title="User-named">✦</span>
-                      ) : null}
+                      {s.user_named && <span className="text-xs text-violet-500" title="User-named">✦</span>}
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -418,7 +392,7 @@ export function SpeakersPage() {
                   <td className="px-4 py-3">
                     <button
                       onClick={() => hostMut.mutate(s.speaker_id)}
-                      title="Mark as primary host"
+                      title={t('speakers.markHost')}
                       className={s.is_host ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'}
                     >
                       <Star className="h-4 w-4" fill={s.is_host ? 'currentColor' : 'none'} />
@@ -429,7 +403,7 @@ export function SpeakersPage() {
                       <button
                         onClick={() => setMerging(s)}
                         className="text-gray-400 hover:text-gray-700"
-                        title="Merge into another speaker"
+                        title={t('speakers.mergeTo')}
                         disabled={speakers.length < 2}
                       >
                         <GitMerge className="h-4 w-4" />
@@ -437,7 +411,7 @@ export function SpeakersPage() {
                       <button
                         onClick={() => setEditing(s)}
                         className="text-gray-400 hover:text-gray-700"
-                        title="Rename"
+                        title={t('common.rename')}
                       >
                         <Pencil className="h-4 w-4" />
                       </button>

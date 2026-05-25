@@ -5,6 +5,7 @@ import { Archive, CheckCircle, XCircle, Loader, ArrowRight } from 'lucide-react'
 import { projectsApi } from '../api/projects'
 import { settingsApi } from '../api/settings'
 import { mediaApi } from '../api/media'
+import { useLang } from '../i18n'
 
 type Step = 1 | 2 | 3
 
@@ -35,6 +36,7 @@ function StepIndicator({ current }: { current: Step }) {
 }
 
 export function SetupPage() {
+  const { t } = useLang()
   const navigate = useNavigate()
   const qc = useQueryClient()
 
@@ -42,18 +44,15 @@ export function SetupPage() {
   const [projectId, setProjectId] = useState('')
   const [projectName, setProjectName] = useState('')
 
-  // Step 2
   const [provider, setProvider] = useState('deepseek')
   const [apiKey, setApiKey] = useState('')
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
   const [testing, setTesting] = useState(false)
 
-  // Step 3
   const [scanDir, setScanDir] = useState('')
   const [scanResult, setScanResult] = useState<{ new: number; skipped: number } | null>(null)
   const [scanning, setScanning] = useState(false)
 
-  // Step 1: create project
   const createMut = useMutation({
     mutationFn: () => projectsApi.create({ name: projectName.trim() }),
     onSuccess: proj => {
@@ -63,7 +62,6 @@ export function SetupPage() {
     },
   })
 
-  // Step 2: save LLM settings
   async function handleSaveLlm() {
     const patch: Record<string, string> = { llm_provider: provider }
     if (provider === 'deepseek' && apiKey) patch.deepseek_api_key = apiKey
@@ -90,7 +88,6 @@ export function SetupPage() {
     }
   }
 
-  // Step 3: scan directory
   async function handleScan() {
     setScanning(true)
     setScanResult(null)
@@ -98,15 +95,11 @@ export function SetupPage() {
       const res = await mediaApi.scan(projectId, scanDir)
       setScanResult({ new: res.counts.new ?? 0, skipped: res.counts.skipped ?? 0 })
       qc.invalidateQueries({ queryKey: ['media'] })
-    } catch (e) {
+    } catch {
       setScanResult({ new: 0, skipped: 0 })
     } finally {
       setScanning(false)
     }
-  }
-
-  function handleFinish() {
-    navigate('/library')
   }
 
   return (
@@ -114,7 +107,7 @@ export function SetupPage() {
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <div className="flex items-center gap-2 mb-6">
           <Archive className="h-6 w-6 text-violet-600" />
-          <h1 className="text-lg font-semibold">Welcome to Stream Archive</h1>
+          <h1 className="text-lg font-semibold">{t('setup.welcome')}</h1>
         </div>
 
         <StepIndicator current={step} />
@@ -122,13 +115,13 @@ export function SetupPage() {
         {step === 1 && (
           <div className="space-y-4">
             <div>
-              <h2 className="font-medium text-gray-900 mb-1">Create your first project</h2>
-              <p className="text-sm text-gray-500">Projects group your media files together.</p>
+              <h2 className="font-medium text-gray-900 mb-1">{t('setup.step1Title')}</h2>
+              <p className="text-sm text-gray-500">{t('setup.step1Hint')}</p>
             </div>
             <input
               value={projectName}
               onChange={e => setProjectName(e.target.value)}
-              placeholder="e.g. My Stream Archive"
+              placeholder={t('setup.step1Placeholder')}
               className={inputCls}
               onKeyDown={e => e.key === 'Enter' && projectName.trim() && createMut.mutate()}
               autoFocus
@@ -142,7 +135,7 @@ export function SetupPage() {
               className="w-full flex items-center justify-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
             >
               {createMut.isPending ? <Loader className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-              Create Project
+              {t('setup.createProject')}
             </button>
           </div>
         )}
@@ -150,8 +143,8 @@ export function SetupPage() {
         {step === 2 && (
           <div className="space-y-4">
             <div>
-              <h2 className="font-medium text-gray-900 mb-1">Configure LLM provider</h2>
-              <p className="text-sm text-gray-500">The LLM generates summaries and extracts interactions.</p>
+              <h2 className="font-medium text-gray-900 mb-1">{t('setup.step2Title')}</h2>
+              <p className="text-sm text-gray-500">{t('setup.step2Hint')}</p>
             </div>
             <div className="space-y-3">
               <select
@@ -180,21 +173,18 @@ export function SetupPage() {
                 className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
               >
                 {testing && <Loader className="h-4 w-4 animate-spin" />}
-                Test Connection
+                {t('setup.testConn')}
               </button>
               {testResult && (
                 <span className={`flex items-center gap-1 text-sm ${testResult.ok ? 'text-green-600' : 'text-red-600'}`}>
                   {testResult.ok ? <CheckCircle className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-                  {testResult.ok ? 'Connected' : (testResult.error ?? 'Failed')}
+                  {testResult.ok ? t('setup.connected') : (testResult.error ?? 'Failed')}
                 </span>
               )}
             </div>
             <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setStep(1)}
-                className="flex-1 rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
-              >
-                Back
+              <button onClick={() => setStep(1)} className="flex-1 rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
+                {t('common.back')}
               </button>
               <button
                 onClick={handleSaveLlm}
@@ -202,11 +192,11 @@ export function SetupPage() {
                 className="flex-1 flex items-center justify-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
               >
                 <ArrowRight className="h-4 w-4" />
-                Continue
+                {t('setup.continue')}
               </button>
             </div>
             {provider === 'stub' && (
-              <p className="text-xs text-gray-400">Stub mode generates fake output — useful for testing the UI without an API key.</p>
+              <p className="text-xs text-gray-400">{t('setup.stubHint')}</p>
             )}
           </div>
         )}
@@ -214,8 +204,8 @@ export function SetupPage() {
         {step === 3 && (
           <div className="space-y-4">
             <div>
-              <h2 className="font-medium text-gray-900 mb-1">Scan your media directory</h2>
-              <p className="text-sm text-gray-500">Enter the path to a folder containing video or audio files.</p>
+              <h2 className="font-medium text-gray-900 mb-1">{t('setup.step3Title')}</h2>
+              <p className="text-sm text-gray-500">{t('setup.step3Hint')}</p>
             </div>
             <input
               value={scanDir}
@@ -230,27 +220,24 @@ export function SetupPage() {
               className="w-full flex items-center justify-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
             >
               {scanning && <Loader className="h-4 w-4 animate-spin" />}
-              {scanning ? 'Scanning…' : 'Scan Directory'}
+              {scanning ? t('library.scanning') : t('setup.scanDir')}
             </button>
             {scanResult && (
               <p className="text-sm text-gray-600">
-                Found <strong>{scanResult.new}</strong> new file{scanResult.new !== 1 ? 's' : ''}.
-                {scanResult.skipped > 0 && ` ${scanResult.skipped} skipped (already in archive).`}
+                {t('setup.foundFiles')} <strong>{scanResult.new}</strong> {t('setup.newFiles')}.
+                {scanResult.skipped > 0 && ` ${scanResult.skipped} ${t('setup.skipped')}`}
               </p>
             )}
             <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setStep(2)}
-                className="flex-1 rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
-              >
-                Back
+              <button onClick={() => setStep(2)} className="flex-1 rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
+                {t('common.back')}
               </button>
               <button
-                onClick={handleFinish}
+                onClick={() => navigate('/library')}
                 className="flex-1 flex items-center justify-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700"
               >
                 <CheckCircle className="h-4 w-4" />
-                {scanResult ? 'Go to Library' : 'Skip for Now'}
+                {scanResult ? t('setup.goLibrary') : t('setup.skipForNow')}
               </button>
             </div>
           </div>

@@ -6,6 +6,7 @@ import { mediaApi, type MediaSort } from '../api/media'
 import { projectsApi } from '../api/projects'
 import { exportUrl } from '../api/search'
 import { StatusBadge } from '../components/StatusBadge'
+import { useLang } from '../i18n'
 import type { MediaFile, MediaStatus } from '../types'
 
 function formatDuration(secs: number | null) {
@@ -40,22 +41,23 @@ function statusFilterMatch(m: MediaFile, filter: StatusFilter): boolean {
 }
 
 function DeleteConfirm({ name, onConfirm, onCancel }: { name: string; onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useLang()
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
       <div className="bg-white rounded-lg shadow-lg p-6 w-96 space-y-4">
-        <h3 className="font-semibold text-gray-900">Remove from archive?</h3>
+        <h3 className="font-semibold text-gray-900">{t('library.deleteTitle')}</h3>
         <p className="text-sm text-gray-600">
-          <strong className="font-medium">{name}</strong> and all its transcripts, summaries, and interactions will be permanently deleted. This cannot be undone.
+          <strong className="font-medium">{name}</strong> {t('library.deleteBody')}
         </p>
         <div className="flex justify-end gap-2">
           <button onClick={onCancel} className="px-4 py-2 text-sm rounded-md border border-gray-300 hover:bg-gray-50">
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             onClick={onConfirm}
             className="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700"
           >
-            Delete
+            {t('common.delete')}
           </button>
         </div>
       </div>
@@ -63,14 +65,8 @@ function DeleteConfirm({ name, onConfirm, onCancel }: { name: string; onConfirm:
   )
 }
 
-const SORT_OPTIONS: { value: MediaSort; label: string }[] = [
-  { value: 'created_at_desc', label: 'Added (newest)' },
-  { value: 'created_at_asc', label: 'Added (oldest)' },
-  { value: 'duration_desc', label: 'Duration (longest)' },
-  { value: 'clip_score_desc', label: 'Clip Score (highest)' },
-]
-
 export function LibraryPage() {
+  const { t, lang } = useLang()
   const qc = useQueryClient()
   const [projectId, setProjectId] = useState<string>('')
   const [search, setSearch] = useState('')
@@ -80,6 +76,13 @@ export function LibraryPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<MediaSort>('created_at_desc')
   const [confirmDelete, setConfirmDelete] = useState<MediaFile | null>(null)
+
+  const SORT_OPTIONS: { value: MediaSort; label: string }[] = [
+    { value: 'created_at_desc', label: t('library.sortNewest') },
+    { value: 'created_at_asc',  label: t('library.sortOldest') },
+    { value: 'duration_desc',   label: t('library.sortDuration') },
+    { value: 'clip_score_desc', label: t('library.sortClipScore') },
+  ]
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projects'],
@@ -131,7 +134,14 @@ export function LibraryPage() {
     setScanMsg('')
     try {
       const res = await mediaApi.scan(projectId, scanDir)
-      setScanMsg(`Scan complete: ${res.counts.new ?? 0} new, ${res.counts.moved ?? 0} moved, ${res.counts.skipped ?? 0} skipped`)
+      const n = res.counts.new ?? 0
+      const mv = res.counts.moved ?? 0
+      const sk = res.counts.skipped ?? 0
+      if (lang === 'zh') {
+        setScanMsg(`${t('library.scanDone')}：${n} ${t('library.scanNew')}，${mv} ${t('library.scanMoved')}，${sk} ${t('library.scanSkipped')}`)
+      } else {
+        setScanMsg(`${t('library.scanDone')}: ${n} ${t('library.scanNew')}, ${mv} ${t('library.scanMoved')}, ${sk} ${t('library.scanSkipped')}`)
+      }
       qc.invalidateQueries({ queryKey: ['media'] })
     } catch (e: unknown) {
       setScanMsg((e as Error).message)
@@ -141,11 +151,11 @@ export function LibraryPage() {
   }
 
   const counts = useMemo(() => ({
-    all: media.length,
+    all:        media.length,
     processing: media.filter(m => PROCESSING_STATUSES.includes(m.status)).length,
-    completed: media.filter(m => m.status === 'completed').length,
-    failed: media.filter(m => m.status === 'failed').length,
-    favorites: media.filter(m => m.is_favorite === 1).length,
+    completed:  media.filter(m => m.status === 'completed').length,
+    failed:     media.filter(m => m.status === 'failed').length,
+    favorites:  media.filter(m => m.is_favorite === 1).length,
   }), [media])
 
   const filtered = useMemo(() =>
@@ -162,11 +172,11 @@ export function LibraryPage() {
     }`
 
   const chips: { key: StatusFilter; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'favorites', label: 'Favorites' },
-    { key: 'processing', label: 'Processing' },
-    { key: 'completed', label: 'Completed' },
-    { key: 'failed', label: 'Failed' },
+    { key: 'all',        label: t('library.filterAll') },
+    { key: 'favorites',  label: t('library.filterFav') },
+    { key: 'processing', label: t('library.filterProc') },
+    { key: 'completed',  label: t('library.filterDone') },
+    { key: 'failed',     label: t('library.filterFailed') },
   ]
 
   return (
@@ -180,7 +190,7 @@ export function LibraryPage() {
       )}
 
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Media Library</h1>
+        <h1 className="text-xl font-semibold">{t('library.title')}</h1>
         <div className="flex items-center gap-2">
           {projectId && (
             <a
@@ -189,7 +199,7 @@ export function LibraryPage() {
               className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
               <Download className="h-4 w-4" />
-              Export ZIP
+              {t('library.exportZip')}
             </a>
           )}
           {scannedOrFailed.length > 0 && (
@@ -199,7 +209,10 @@ export function LibraryPage() {
               className="flex items-center gap-2 rounded-md bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
             >
               <Play className="h-4 w-4" />
-              Process {scannedOrFailed.length} file{scannedOrFailed.length !== 1 ? 's' : ''}
+              {lang === 'zh'
+                ? `${t('library.processBtn')} ${scannedOrFailed.length} ${t('library.files')}`
+                : `${t('library.processBtn')} ${scannedOrFailed.length} ${t('library.files')}${scannedOrFailed.length !== 1 ? 's' : ''}`
+              }
             </button>
           )}
         </div>
@@ -213,7 +226,7 @@ export function LibraryPage() {
             onChange={e => setProjectId(e.target.value)}
             className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
           >
-            <option value="">All projects</option>
+            <option value="">{t('common.allProjects')}</option>
             {projects.map(p => (
               <option key={p.project_id} value={p.project_id}>{p.name}</option>
             ))}
@@ -230,7 +243,7 @@ export function LibraryPage() {
             className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
           >
             <FolderOpen className="h-4 w-4" />
-            {scanning ? 'Scanning…' : 'Scan'}
+            {scanning ? t('library.scanning') : t('library.scan')}
           </button>
         </div>
         {scanMsg && <p className="text-sm text-gray-600">{scanMsg}</p>}
@@ -244,7 +257,7 @@ export function LibraryPage() {
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Filter by filename…"
+              placeholder={t('library.filterByName')}
               className="rounded-md border border-gray-300 pl-9 pr-4 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 w-64"
             />
           </div>
@@ -274,12 +287,12 @@ export function LibraryPage() {
 
       {/* Table */}
       {isLoading ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <p className="text-sm text-gray-500">{t('common.loading')}</p>
       ) : filtered.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-300 p-12 text-center">
           <FolderOpen className="mx-auto h-8 w-8 text-gray-400 mb-2" />
           <p className="text-sm text-gray-500">
-            {media.length === 0 ? 'No media files yet. Scan a directory to get started.' : 'No files match the current filter.'}
+            {media.length === 0 ? t('library.empty') : t('library.noMatch')}
           </p>
         </div>
       ) : (
@@ -287,10 +300,10 @@ export function LibraryPage() {
           <table className="min-w-full divide-y divide-gray-200">
             <thead>
               <tr className="bg-gray-50">
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">File</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Duration</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Size</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('library.colFile')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('library.colStatus')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('library.colDuration')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('library.colSize')}</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
@@ -314,7 +327,7 @@ export function LibraryPage() {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => favoriteMut.mutate({ id: m.media_id, value: m.is_favorite !== 1 })}
-                        title={m.is_favorite === 1 ? 'Remove from favorites' : 'Add to favorites'}
+                        title={m.is_favorite === 1 ? t('library.removeFav') : t('library.addFav')}
                         className={m.is_favorite === 1 ? 'text-red-500' : 'text-gray-300 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity'}
                       >
                         <Heart className="h-4 w-4" fill={m.is_favorite === 1 ? 'currentColor' : 'none'} />
@@ -323,14 +336,14 @@ export function LibraryPage() {
                         <button
                           onClick={() => reprocessMut.mutate(m.media_id)}
                           disabled={reprocessMut.isPending}
-                          title="Reprocess"
+                          title={t('common.reprocess')}
                           className="text-gray-400 hover:text-gray-700"
                         >
                           <RefreshCw className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => setConfirmDelete(m)}
-                          title="Delete from archive"
+                          title={t('library.deleteTitle')}
                           className="text-gray-400 hover:text-red-600"
                         >
                           <Trash2 className="h-4 w-4" />
