@@ -1,5 +1,7 @@
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
@@ -10,7 +12,7 @@ from ..models.speaker import SpeakerAppearance
 from ..models.summary import MediaSummary
 from ..models.task import ProcessingTask
 from ..models.transcript import Utterance
-from ..services.scanner import scan_directory
+from ..services.scanner import scan_directory, scan_directory_stream
 from ..services.export_service import export_transcript, export_summary
 from ..workers.pipeline import run_pipeline
 from ..workers.task_manager import create_task, reset_task
@@ -101,6 +103,20 @@ def scan_media(body: ScanRequest, db: Session = Depends(get_db)):
     except FileNotFoundError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"result": "ok", "counts": counts}
+
+
+@router.post("/scan/stream")
+async def scan_media_stream(body: ScanRequest, db: Session = Depends(get_db)):
+    """SSE endpoint: streams scan progress events as newline-delimited JSON."""
+    async def generate():
+        async for event in scan_directory_stream(db, body.project_id, body.directory):
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/process")

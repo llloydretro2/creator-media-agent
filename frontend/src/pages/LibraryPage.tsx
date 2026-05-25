@@ -1,10 +1,12 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { flushSync } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { FolderOpen, Play, RefreshCw, Search, Download, Trash2, Heart } from 'lucide-react'
 import { mediaApi, type MediaSort } from '../api/media'
 import { projectsApi } from '../api/projects'
 import { exportUrl } from '../api/search'
+import { utilApi } from '../api/util'
 import { StatusBadge } from '../components/StatusBadge'
 import { useLang } from '../i18n'
 import type { MediaFile, MediaStatus } from '../types'
@@ -73,6 +75,9 @@ export function LibraryPage() {
   const [scanDir, setScanDir] = useState('')
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState('')
+  const [scanProgress, setScanProgress] = useState<{ current: number; total: number; file?: string } | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [pickError, setPickError] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<MediaSort>('created_at_desc')
   const [confirmDelete, setConfirmDelete] = useState<MediaFile | null>(null)
@@ -88,6 +93,13 @@ export function LibraryPage() {
     queryKey: ['projects'],
     queryFn: projectsApi.list,
   })
+
+  // Auto-select the only project if there's just one
+  useEffect(() => {
+    if (projects.length === 1 && !projectId) {
+      setProjectId(projects[0].project_id)
+    }
+  }, [projects, projectId])
 
   const { data: media = [], isLoading } = useQuery({
     queryKey: ['media', projectId, sort],
@@ -128,23 +140,67 @@ export function LibraryPage() {
     },
   })
 
+  const handlePickFolder = async () => {
+    setPicking(true)
+    setPickError('')
+    try {
+      const res = await utilApi.pickFolder()
+      if (res.path) {
+        setScanDir(res.path)
+      }
+    } catch (e: unknown) {
+      setPickError((e as Error).message ?? t('library.browseError'))
+    } finally {
+      setPicking(false)
+    }
+  }
+
   const handleScan = async () => {
     if (!projectId || !scanDir) return
     setScanning(true)
     setScanMsg('')
+    setScanProgress({ current: 0, total: 0 })
     try {
-      const res = await mediaApi.scan(projectId, scanDir)
-      const n = res.counts.new ?? 0
-      const mv = res.counts.moved ?? 0
-      const sk = res.counts.skipped ?? 0
-      if (lang === 'zh') {
-        setScanMsg(`${t('library.scanDone')}：${n} ${t('library.scanNew')}，${mv} ${t('library.scanMoved')}，${sk} ${t('library.scanSkipped')}`)
-      } else {
-        setScanMsg(`${t('library.scanDone')}: ${n} ${t('library.scanNew')}, ${mv} ${t('library.scanMoved')}, ${sk} ${t('library.scanSkipped')}`)
+      const res = await fetch('/api/media/scan/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: projectId, directory: scanDir }),
+      })
+      if (!res.ok || !res.body) throw new Error(`${res.status} ${res.statusText}`)
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const lines = buf.split('\n')
+        buf = lines.pop() ?? ''
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue
+          const ev = JSON.parse(line.slice(6))
+          if (ev.type === 'total') {
+            flushSync(() => setScanProgress({ current: 0, total: ev.total }))
+          } else if (ev.type === 'progress') {
+            flushSync(() => setScanProgress({ current: ev.current, total: ev.total, file: ev.file }))
+          } else if (ev.type === 'done') {
+            const { new: n = 0, moved: mv = 0, skipped: sk = 0 } = ev.counts
+            const sep = lang === 'zh' ? '，' : ', '
+            flushSync(() => {
+              setScanProgress(null)
+              setScanMsg(`${t('library.scanDone')}${lang === 'zh' ? '：' : ': '}${n} ${t('library.scanNew')}${sep}${mv} ${t('library.scanMoved')}${sep}${sk} ${t('library.scanSkipped')}`)
+            })
+            qc.invalidateQueries({ queryKey: ['media'] })
+          } else if (ev.type === 'error') {
+            throw new Error(ev.message)
+          }
+        }
       }
-      qc.invalidateQueries({ queryKey: ['media'] })
     } catch (e: unknown) {
       setScanMsg((e as Error).message)
+      setScanProgress(null)
     } finally {
       setScanning(false)
     }
@@ -231,22 +287,59 @@ export function LibraryPage() {
               <option key={p.project_id} value={p.project_id}>{p.name}</option>
             ))}
           </select>
-          <input
-            value={scanDir}
-            onChange={e => setScanDir(e.target.value)}
-            placeholder="/path/to/media/folder"
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
-          />
+          <div className="flex flex-1 items-center rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-violet-500 overflow-hidden">
+            <input
+              value={scanDir}
+              onChange={e => setScanDir(e.target.value)}
+              placeholder="/path/to/media/folder"
+              className="flex-1 px-3 py-2 text-sm outline-none bg-white"
+            />
+            <button
+              onClick={handlePickFolder}
+              disabled={picking}
+              title={t('library.browseFolder')}
+              className="flex items-center gap-1 border-l border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-50 whitespace-nowrap"
+            >
+              <FolderOpen className="h-4 w-4" />
+              {picking ? '…' : t('library.browse')}
+            </button>
+          </div>
           <button
             onClick={handleScan}
             disabled={scanning || !projectId || !scanDir}
+            title={!projectId ? t('library.scanNeedProject') : !scanDir ? t('library.scanNeedDir') : ''}
             className="flex items-center gap-2 rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
           >
             <FolderOpen className="h-4 w-4" />
             {scanning ? t('library.scanning') : t('library.scan')}
           </button>
         </div>
+        {scanProgress && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-gray-500">
+              <span className="truncate max-w-xs">
+                {scanProgress.total === 0
+                  ? t('library.scanDiscovering')
+                  : (scanProgress.file ?? t('library.scanning'))}
+              </span>
+              {scanProgress.total > 0 && (
+                <span className="ml-4 shrink-0">{scanProgress.current} / {scanProgress.total}</span>
+              )}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-gray-100 overflow-hidden">
+              {scanProgress.total === 0 ? (
+                <div className="h-full w-full rounded-full bg-violet-300 animate-pulse" />
+              ) : (
+                <div
+                  className="h-full rounded-full bg-violet-500 transition-all duration-150"
+                  style={{ width: `${(scanProgress.current / scanProgress.total) * 100}%` }}
+                />
+              )}
+            </div>
+          </div>
+        )}
         {scanMsg && <p className="text-sm text-gray-600">{scanMsg}</p>}
+        {pickError && <p className="text-sm text-red-600">{pickError}</p>}
       </div>
 
       {/* Filters row */}

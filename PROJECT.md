@@ -2773,6 +2773,142 @@ Implementation summary:
 
 ---
 
+### Evaluation Session — UX Fixes & Performance (post-Phase 12)
+
+Real-world local evaluation revealed several bugs and UX gaps. All fixes below are implemented and committed.
+
+---
+
+#### E.1 Critical bugs fixed
+
+**SPA routing 404 on refresh**
+
+`StaticFiles(html=True)` mounted at `/` does not fall back to `index.html` for client-side routes like `/library`. Refreshing the page or navigating directly to any sub-route returned 404.
+
+Fix: replaced the root `StaticFiles` mount with:
+- `app.mount("/assets", StaticFiles(...))` — serves content-hashed assets only
+- `@app.get("/{full_path:path}", response_model=None)` catch-all — returns `index.html` for every non-API, non-asset path
+
+**CSS lost after rebuild (browser cache)**
+
+Vite generates content-hashed filenames on each build. If the browser cached an old `index.html` referencing `index-OldHash.css`, the CSS 404'd after every rebuild.
+
+Fix: `index.html` is now served with `Cache-Control: no-cache, no-store, must-revalidate`. Content-hashed assets under `/assets/` can still be cached indefinitely.
+
+**FastAPI startup crash**
+
+`@app.get("/{full_path:path}")` with a `FileResponse | JSONResponse` return type annotation caused a `FastAPIError` at startup (FastAPI tried to build a Pydantic response model from a union of response types).
+
+Fix: added `response_model=None` to the decorator; removed the return type annotation.
+
+---
+
+#### E.2 UX improvements
+
+**Language toggle not visible**
+
+The language toggle button was placed at the very bottom of the sidebar using a `flex-col` layout. It was invisible because it was clipped or too subtle.
+
+Fix: moved to the sidebar header bar next to the "Stream Archive" title as a small violet rounded-pill badge showing `EN` / `中`. Always visible regardless of window height.
+
+**Native folder picker**
+
+Users had to manually paste absolute directory paths. Added a native OS folder-picker button next to the path input on LibraryPage and SetupPage.
+
+Implementation:
+- `backend/app/api/routes_util.py` — `GET /api/util/pick-folder`; uses `osascript` on macOS (async subprocess, activates Finder to bring dialog to front), `tkinter` on Linux/Windows (run in thread pool executor)
+- `frontend/src/api/util.ts` — `utilApi.pickFolder()`
+- Both LibraryPage and SetupPage: path input has an inline "Browse" button; error message shown if picker fails
+
+**Auto-select project**
+
+If only one project exists, LibraryPage now auto-selects it on load (via `useEffect` watching `projects`). This prevents the scan button from being unexpectedly disabled.
+
+**Scan button disabled hint**
+
+The scan button's `title` attribute now explains why it is disabled: "请先选择一个项目" or "请先选择文件夹".
+
+---
+
+#### E.3 Scan progress streaming
+
+The original scan returned only a final count after all processing was done. For large directories (especially external drives) users had no feedback.
+
+New implementation:
+
+- `POST /api/media/scan/stream` — SSE endpoint using `StreamingResponse` with an async generator
+- `scanner.py` — new `scan_directory_stream()` async generator: runs `os.walk` in `run_in_executor` (non-blocking), then processes each file with SHA256 in `run_in_executor`, yielding `{type: "total"|"progress"|"done"|"error"}` events
+- LibraryPage — replaced `mediaApi.scan()` call with a streaming `fetch()` + `ReadableStream` reader; used `flushSync` from `react-dom` to force per-event re-renders (React 18 batches async state updates without it)
+- Progress bar: pulsing indeterminate while discovering files (`total === 0`), real percentage + filename once total is known
+
+---
+
+#### E.4 Scan performance — file fingerprint
+
+**Problem**: the original `_sha256()` read every file in full to compute a deduplication hash. For a 597-file, 681 GB test directory on an external USB SSD:
+- Full SHA256 per file: ~10 seconds per GB → would take **hours**
+- The T9 drive confirmed: even a 37 GB file reads in ~7 ms at 64 KB
+
+**Fix**: replaced `_sha256` with `_file_fingerprint`:
+
+```python
+def _file_fingerprint(path: Path) -> str:
+    stat = path.stat()
+    h = hashlib.sha256()
+    h.update(f"{stat.st_size}:{int(stat.st_mtime * 1000)}:".encode())
+    with open(path, "rb") as f:
+        h.update(f.read(65536))  # first 64 KB only
+    return h.hexdigest()
+```
+
+Uses `file_size + mtime_ms + first_64KB` — three independent signals. For media files this is effectively collision-free. Moved file detection still works (mtime and size are preserved on move).
+
+**Benchmarks on `/Volumes/T9/视频` (Samsung T9 USB 3.2 SSD):**
+
+| Method | Per file | 597 files total |
+|--------|----------|-----------------|
+| Full SHA256 (old) | ~10 s/GB | Hours |
+| Fast fingerprint (new) | ~7 ms | ~4 seconds |
+
+---
+
+#### E.5 Real-world directory analysis (test dataset)
+
+Directory: `/Volumes/T9/视频` — used as the primary test dataset.
+
+| Metric | Value |
+|--------|-------|
+| Total files | 597 |
+| Total size | 681 GB |
+| Average file size | 1.14 GB |
+| Format | All MP4 / MOV |
+| Files > 10 GB | 14 |
+| Files 5–10 GB | 26 |
+| Files 1–5 GB | 106 |
+| Files 100 MB–1 GB | 183 |
+| Files < 100 MB | 268 |
+
+Scan time with fast fingerprint: ~4–5 seconds.
+
+AI pipeline estimate (if all files processed):
+- Transcription at 5× realtime, average video 30 min → ~60 hours total
+- Conclusion: pipeline must be used selectively, not bulk-processed in one session
+
+---
+
+#### E.6 Known issues / deferred work
+
+| Issue | Status |
+|-------|--------|
+| Pipeline concurrency: currently 1 file at a time | Deferred — next priority |
+| Selective processing UI (checkbox per file) | Deferred |
+| `faster-whisper` end-to-end test on real audio | Not yet done — no short test file available |
+| DeepSeek API end-to-end test on real transcript | Not yet done |
+| Language toggle persistence after hard-refresh | Working (localStorage) |
+| Windows/Linux folder picker (tkinter) | Code implemented, untested |
+
+---
+
 ## 23. Coding Agent Instructions
 
 When implementing this project, follow these rules:

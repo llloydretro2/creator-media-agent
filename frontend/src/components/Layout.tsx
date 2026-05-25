@@ -20,7 +20,14 @@ export function Layout() {
       <aside className="flex w-56 flex-col border-r border-gray-200 bg-white">
         <div className="flex items-center gap-2 px-4 py-5 border-b border-gray-200">
           <Archive className="h-5 w-5 text-violet-600" />
-          <span className="font-semibold text-sm tracking-tight">Stream Archive</span>
+          <span className="font-semibold text-sm tracking-tight flex-1">Stream Archive</span>
+          <button
+            onClick={toggle}
+            className="flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-xs font-semibold text-violet-700 hover:bg-violet-100 transition-colors"
+            title={lang === 'zh' ? 'Switch to English' : '切换为中文'}
+          >
+            {lang === 'zh' ? 'EN' : '中'}
+          </button>
         </div>
         <nav className="flex-1 space-y-0.5 p-2 pt-3">
           {NAV.map(({ to, icon: Icon, label }) => (
@@ -41,16 +48,6 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="p-3 border-t border-gray-100">
-          <button
-            onClick={toggle}
-            className="w-full flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 transition-colors"
-            title={lang === 'zh' ? 'Switch to English' : '切换为中文'}
-          >
-            <span className="text-base leading-none">{lang === 'zh' ? '🌐' : '🌐'}</span>
-            {lang === 'zh' ? 'English' : '中文'}
-          </button>
-        </div>
       </aside>
       <main className="flex-1 overflow-auto">
         <Outlet />

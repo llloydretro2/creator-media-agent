@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
@@ -17,6 +17,7 @@ from .api.routes_settings import router as settings_router
 from .api.routes_interactions import router as interactions_router
 from .api.routes_search import router as search_router
 from .api.routes_speaker_suggestions import router as speaker_suggestions_router
+from .api.routes_util import router as util_router
 
 
 @asynccontextmanager
@@ -65,8 +66,31 @@ app.include_router(settings_router)
 app.include_router(interactions_router)
 app.include_router(search_router)
 app.include_router(speaker_suggestions_router)
+app.include_router(util_router)
 
 # Serve built frontend in production (frontend/dist must exist)
 _DIST = Path(__file__).parent.parent.parent / "frontend" / "dist"
-if _DIST.exists():
-    app.mount("/", StaticFiles(directory=str(_DIST), html=True), name="frontend")
+
+# Content-hashed assets — browsers can cache these indefinitely
+if (_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(_DIST / "assets")), name="assets")
+
+
+# SPA catch-all: every non-API path returns index.html so React Router works.
+# Must be registered AFTER all API routers so those take priority.
+@app.get("/{full_path:path}", include_in_schema=False, response_model=None)
+async def serve_spa(full_path: str):
+    if not _DIST.exists():
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Frontend not built. Run: cd frontend && npm run build"},
+        )
+    # Serve actual files in dist root (favicon.ico, etc.)
+    candidate = _DIST / full_path
+    if full_path and candidate.is_file():
+        return FileResponse(candidate)
+    # All other paths → SPA entry point (no-cache so stale hashes never break the app)
+    return FileResponse(
+        _DIST / "index.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )

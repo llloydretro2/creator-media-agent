@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Archive, CheckCircle, XCircle, Loader, ArrowRight } from 'lucide-react'
+import { Archive, CheckCircle, XCircle, Loader, ArrowRight, FolderOpen } from 'lucide-react'
 import { projectsApi } from '../api/projects'
 import { settingsApi } from '../api/settings'
 import { mediaApi } from '../api/media'
+import { utilApi } from '../api/util'
 import { useLang } from '../i18n'
 
 type Step = 1 | 2 | 3
@@ -52,6 +53,7 @@ export function SetupPage() {
   const [scanDir, setScanDir] = useState('')
   const [scanResult, setScanResult] = useState<{ new: number; skipped: number } | null>(null)
   const [scanning, setScanning] = useState(false)
+  const [picking, setPicking] = useState(false)
 
   const createMut = useMutation({
     mutationFn: () => projectsApi.create({ name: projectName.trim() }),
@@ -85,6 +87,18 @@ export function SetupPage() {
       setTestResult({ ok: false, error: (e as Error).message })
     } finally {
       setTesting(false)
+    }
+  }
+
+  async function handlePickFolder() {
+    setPicking(true)
+    try {
+      const res = await utilApi.pickFolder()
+      if (res.path) setScanDir(res.path)
+    } catch {
+      // ignore — user can still type the path manually
+    } finally {
+      setPicking(false)
     }
   }
 
@@ -207,13 +221,24 @@ export function SetupPage() {
               <h2 className="font-medium text-gray-900 mb-1">{t('setup.step3Title')}</h2>
               <p className="text-sm text-gray-500">{t('setup.step3Hint')}</p>
             </div>
-            <input
-              value={scanDir}
-              onChange={e => setScanDir(e.target.value)}
-              placeholder="/Users/you/Videos"
-              className={inputCls}
-              autoFocus
-            />
+            <div className="flex items-center rounded-md border border-gray-300 focus-within:ring-2 focus-within:ring-violet-500 overflow-hidden">
+              <input
+                value={scanDir}
+                onChange={e => setScanDir(e.target.value)}
+                placeholder="/Users/you/Videos"
+                className="flex-1 px-3 py-2 text-sm outline-none"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={handlePickFolder}
+                disabled={picking}
+                className="flex items-center gap-1 border-l border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-50 whitespace-nowrap"
+              >
+                <FolderOpen className="h-4 w-4" />
+                {picking ? '…' : t('library.browse')}
+              </button>
+            </div>
             <button
               onClick={handleScan}
               disabled={scanning || !scanDir.trim()}
